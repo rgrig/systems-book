@@ -138,6 +138,19 @@ Otherwise, if the user accessing the file belongs to the group of the file,
   then the set~(2) of permissions is used.
 Otherwise, the set~(3) of permissions is used.
 
+Notice that exactly one set is used: they are not combined.
+This has a funny consequence.
+Suppose that a file of mine has the permissions \hbox{\.{-\,-\,-\,r\,-\,-\,r\,-\,-}}.
+Everybody can read it, except me.
+(I can, however, change its permissions, because I own it.)
+
+What I described is the basic mechanism.
+Real systems have several additions.
+The most important one is that the user \.{root} is allowed to read and write any file, regardless of permissions.
+Also, some file systems let you attach to a file a longer list of users and groups,
+  each with its own permissions;
+  see `\.{man acl}'.
+
 \smallskip
 
 Apart from permissions, one could also use encrypted file systems.
@@ -259,6 +272,8 @@ After opening and before closing the files,
   }
 \end{ccode}
 You can find the full code in the file \.{copy.c}.
+(There, the buffer size is an optional argument,
+  and the buffer is allocated with \.{malloc}, because a big buffer may not fit on the stack.)
 
 We can copy files using four functions:
 \begin{ccode}
@@ -272,6 +287,99 @@ The function \.{open} gives us a file descriptor,
   provided a pathname in the VFS\null.
 The function \.{close} closes a file descriptor.
 The functions \.{read} and \.{write} let us transport data to and from the file.
+
+\subsection*{How big should the buffer be?}
+
+Above, I chose $1$~MiB without any explanation.
+Would $1$~byte work?
+Yes, the result would be the same.
+Let us see how long it takes to copy a file of $16$~MiB with various buffer sizes.
+\begin{center}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+Buffer (bytes) & Measured (ms) & Predicted (ms) \\
+\midrule
+$1$ & $7242$ & --- \\
+$4$ & $1835$ & $1817$ \\
+$16$ & $475$ & $461$ \\
+$64$ & $132$ & $122$ \\
+$256$ & $39$ & $37$ \\
+$1024$ & $20$ & $16$ \\
+$4096$ & $15$ & $11$ \\
+$16384$ & $9$ & $9$ \\
+$1048576$ & $9$ & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+(Each number is the median of three runs of \.{measure-copy.sh},
+  with Linux~7.0 on an Intel i7-1260P\null.
+The file was recently used, so the kernel had its content in memory,
+  and we are not measuring the speed of the disk.)
+
+With a buffer of $1$~byte, copying is about $800$~times slower.
+Where does the time go?
+The functions \.{read} and \.{write} are thin wrappers for system calls.
+Each call must switch to kernel mode, do some checks, and switch back,
+  no matter how few bytes we ask for.
+This suggests a simple model.
+Let $S$~be the size of the file, and let $b$~be the size of the buffer.
+We do $S/b$ rounds, each with one \.{read} and one \.{write}.
+Suppose that a round costs a fixed time~$\alpha$, plus a time~$\beta$ for each byte.
+Then, the total time is
+\begin{align}
+  T(b) &= \frac{S}{b}(\alpha + \beta b) = \frac{\alpha S}{b} + \beta S
+  \label{eq:copy-model}
+\end{align}
+We need two measurements to find the two unknowns; let us use the first and the last row of the table.
+We get $\alpha\approx430$~ns and $\beta\approx0.5$~ns.
+The column `Predicted' was computed from~\eqref{eq:copy-model} with these values.
+Not bad for a model with two parameters!
+(It is a bit too optimistic around $4096$~bytes, and I do not know why.)
+
+Now we can answer the question.
+The first term of~\eqref{eq:copy-model} is the overhead: it shrinks when $b$ grows.
+The second term does not depend on~$b$.
+The two are equal when $b=\alpha/\beta$, which here is about $800$~bytes.
+If the buffer is $k$~times bigger than that, then the overhead is only~$1/k$ of the useful work.
+So, with a few tens of kilobytes we already get almost all of the benefit,
+  and $1$~MiB is more than we need.
+On another computer $\alpha$ and~$\beta$ will be different, but the reasoning remains the same.
+
+\subsection*{What is the high-level interface good for?}
+
+We learned that system calls are expensive if they carry only a few bytes.
+But, programs often print a few bytes at a time.
+The program \.{print.c} prints `Hello world!' a million times into a file.
+With \.{write}, it needs $200$~ns per line.
+With \.{printf}, it needs $20$~ns per line.
+How can the high-level interface be faster than the low-level one, on top of which it is implemented?
+
+The answer is that \.{printf} is lazy.
+It copies the bytes into a buffer that belongs to the stream,
+  and it calls \.{write} only when the buffer is full.
+I counted the system calls, using \.{strace}: there were $3175$ calls to \.{write} instead of a million.
+That's about $4096$~bytes per call.
+
+Laziness has a price, though.
+Here is a program that crashes (\.{lost.c}):
+\begin{ccode}
+  printf("one\n");
+  write(STDOUT_FILENO, "two\n", 4);
+  printf("three\n");
+  abort(); // simulate a crash
+\end{ccode}
+If you run it in a terminal, then it prints `one', `two', `three', as you'd expect.
+If you redirect its output to a file, then the file contains only `two'.
+What happened to the rest?
+It was still in the buffer when the program crashed.
+And why is the terminal different?
+Because, for terminals, the standard library empties the buffer at the end of each line,
+  since there is probably a human waiting for it.
+
+So, if you ever look for a bug by printing messages into a file,
+  then remember that the last message you see is not necessarily the last message printed.
+You can call \.{fflush(stdout)} to empty the buffer,
+  or print to \.{stderr}, which is not buffered.
 
 
 \section{Synchronous I/O Multiplexing}
@@ -364,6 +472,22 @@ for (int i = 0; i < n; ++i) if (files[i] != -1 && FD_ISSET(files[i], &all)) {
 \end{ccode}
 
 The stream-based interface does not support synchronous I/O multiplexing.
+In fact, it is dangerous to mix the two.
+The stream may have already moved some bytes from the file into its buffer.
+Then, \.{select} would say that there is nothing to read, although there is.
+
+The function \.{select} is simple and old, and it has two limitations.
+First, a set of type \.{fd\_set} has a fixed size:
+  on Linux, it can hold only descriptors smaller than~$1024$.
+Using \.{FD\_SET} with a bigger descriptor is an access out of bounds, and nobody will warn you.
+Second, at each call we describe again the whole set of files that interest us,
+  and then we go through all of them to see which are ready.
+This is wasteful if there are many files and few are ready.
+The function \.{poll} removes the first limitation.
+On Linux, \.{epoll} removes both:
+  the kernel remembers the set between calls, and returns only the files that are ready.
+Programs that handle thousands of connections use it, or something similar.
+The idea, however, is the same as for \.{select}.
 
 
 \section{Distributed File Systems}
@@ -447,7 +571,7 @@ This is non-atomic behaviour.
 The reason for non-atomic behaviours, in general, is performance:
   the system (GFS in our case) would be too slow otherwise.
 We will see how the implementation of GFS leads to non-atomic behaviour,
-  in the next lecture.
+  in the next chapter.
 
 To achieve atomicity, there are two basic implementation strategy:
   pessimistic and optimistic.
@@ -492,6 +616,16 @@ For example, HDFS, which is an open source file system similar to GFS,
   Read about file system links (hard and soft).
 \item
   Read `\.{man mount}'.
+\item
+  $\blacktriangleright$
+  In the model~\eqref{eq:copy-model}, what buffer size is needed on your computer
+    so that the overhead is at most $1\%$ of the useful work?
+  Measure $\alpha$ and~$\beta$ using \.{measure-copy.sh}, and then check your prediction.
+\item
+  $\blacktriangleright$
+  A program calls \.{printf("hello ")}, and then \.{fork()}, and then both processes return from \.{main}.
+  What is printed? Why?
+  [Hint: See \cref{ch:08-multiprocessing} for what \.{fork} does.]
 \item
   Which command is used to change the owner of a file?
   Which command is used to change the group of a file?

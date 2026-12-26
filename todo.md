@@ -17,7 +17,7 @@ the command that repeats it.
 | 2 Dynamic memory | no | no | partly |
 | 3 Virtual memory | Clock cost | first touch, replacement | partly |
 | 4 Caching | MIN, LRU | cache effects, no setup given | yes |
-| 5 Using files | no | no | no |
+| 5 Using files | model of copying | copying, printing | yes |
 | 6 Implementing files | no | no | partly |
 | 7 Network basics | no | pigeons vs `curl` | partly |
 | 8 Network internals | routing | no | partly |
@@ -51,11 +51,11 @@ the command that repeats it.
       does not. Prefetching may affect the plot. Check before claiming it.
 
 ### 5 Using file systems
-- [ ] P1, measurement: copy a file with buffers of 1 B, 16 B, ..., 1 MiB. It shows what a
-      system call costs. `copy.c` needs the buffer size as an argument.
-- [ ] P1, measurement: `printf` versus `write`, for many short strings.
-- [ ] P3: the permission check ignores root, ACLs, and capabilities. `select` is limited
-      to 1024 descriptors; mention `poll` and `epoll`.
+Done on 2026-12-26: buffer size, with a model that predicts it; `printf` versus `write`;
+what is simplified about permissions and `select`.
+- [ ] P1, measurement: `select` versus `epoll` with many idle connections.
+- [ ] The model is too optimistic around 4096 bytes. Find out why.
+- [ ] The GFS part has old numbers, and hand-numbered references.
 
 ### 6 Implementing file systems
 - [ ] Missing mechanism: how an inode finds its data blocks. Then P1, proof: the maximum
@@ -105,6 +105,6 @@ for the mutex, the worst race, and lock ordering; `while` around condition varia
 ## Suggested order
 
 1. ~~Chapter 9~~
-2. Chapter 5, which needs only two small experiments.
+2. ~~Chapter 5~~
 3. Chapter 4, the missing proof and the missing setup.
 4. Chapters 2, 10, 6, 8, 7.

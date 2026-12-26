@@ -15,3 +15,8 @@
 - [ ] Review the *Threads* section of `08-multiprocessing.tex`, most of which is new or
       reworked: races, mutexes, deadlock, condition variables. The proof that two racing
       threads can end at 2 is a known puzzle; add a reference if you have one.
+- [ ] Review the new parts of `04-file-use.tex`: *How big should the buffer be?*, *What is
+      the high-level interface good for?*, and the paragraphs on permissions and `epoll`.
+- [ ] Decide on terminology: Ch. 5 calls one thread per file "asynchronous I/O
+      multiplexing". Usually, "asynchronous I/O" means something else (`aio`, `io_uring`),
+      so readers may be confused. I left it as it was.
