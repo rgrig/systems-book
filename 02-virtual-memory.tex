@@ -293,7 +293,7 @@ Simply put, we know how to implement TLBs,
 
 \smallskip
 
-Note that each process has it own address space and therefore its own page table.
+Note that each process has its own address space and therefore its own page table.
 The page table is set up by software:
   it is the operating system that decides its content.
 The page table is used by hardware:
@@ -303,7 +303,7 @@ If the straightforward translation fails,
   then the processor passes control to a \df{page fault handler},
     which is a part of the operating system that should fix the problem.
 The basic mechanism from~\eqref{eq:translation}
-  can easily be suplemented with other functionality.
+  can easily be supplemented with other functionality.
 The page table entry for one page can contain more than just the frame number.
 It can contain whether that page should or should not be writable;
   it can contain whether that page is dirty
@@ -311,6 +311,248 @@ It can contain whether that page should or should not be writable;
   it can contain whether that page contains code.
 
 
+\section{A Page Fault, Step by Step}\label{sec:page-fault}
+
+Let us follow one page fault from beginning to end.
+Consider the following two lines:
+\begin{ccode}
+  char * p = mmap(0, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+  *p = 1;
+\end{ccode}
+The flag \.{MAP\_ANONYMOUS} says that the area is not backed by a file.
+What does \.{mmap} do?
+Surprisingly little: it adds an interval to the list of VM areas, and returns.
+No frame is allocated, and the page table does not know about the new page.
+So, line~2 is in for some trouble.
+Here is what happens:
+\begin{enumerate}
+\item
+  The processor tries to translate the address~\.{p}.
+  The TLB does not know about it, and the page table has no frame for it.
+\item
+  The processor gives up on the instruction, without having done any part of it.
+  It writes down which address caused the problem and which instruction was running,
+    it switches to kernel mode,
+    and it jumps to the page fault handler.
+\item
+  The handler looks for the address in the list of VM areas.
+  If the address is in no area, or if the area does not permit writing,
+    then the program did something wrong.
+  The kernel sends it the signal \.{SIGSEGV}, and this is usually the end of the program.
+  (You may know this ending as `segmentation fault'.)
+\item
+  In our case the address \emph{is} in an area, which permits writing.
+  So, it is the kernel who has some work to finish.
+  It finds a free frame, fills it with zeros,
+    and adds to the page table a mapping from our page to this frame.
+\item
+  The kernel returns to user mode, \emph{at the same instruction}.
+  The processor tries again to execute $\.{*p = 1}$.
+  This time the translation works.
+\end{enumerate}
+The program never finds out.
+From its point of view, line~2 was just a slow assignment.
+
+Why fill the frame with zeros?
+Because the frame may have belonged before to another process,
+  and what that process kept in memory is none of our business.
+
+Not all faults are resolved in the same way.
+In step~4, what the kernel must do depends on why the page has no (suitable) frame:
+\begin{itemize}
+\item
+  The page was never touched. This is the case from above.
+\item
+  The page belongs to an area backed by a file.
+  Then, the kernel must bring the content from the file,
+    unless some other process already caused it to be in memory.
+\item
+  The page used to have a frame, but its content was moved to the hard disk.
+  Then, the kernel must bring it back.
+\item
+  The page has a frame, but the frame is shared and we want to write.
+  Then, the kernel makes a private copy of the frame, and maps the page to the copy.
+  This is \df{copy-on-write}.
+\end{itemize}
+When the kernel needs to wait for the disk, we say that the fault is \df{major};
+  otherwise, we say that it is \df{minor}.
+
+\subsection*{How much does it cost?}
+
+The program \.{touch.c} asks for $2^{17}$~pages, and then touches each of them once.
+Then it does so again.
+Since the second time all pages have frames, the difference is the cost of the fault.
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & ns/page & faults/page \\
+\midrule
+first write & 917 & 1 \\
+second write & 15 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+(I used Linux~7.0 on an Intel i7-1260P, and \.{gcc~-O2}.
+The program asks for $4$~KiB pages.
+Otherwise, Linux may decide to use bigger pages, and we would see fewer faults.)
+So, the first touch is about $60$~times slower than the second,
+  and this is a \emph{minor} fault: no disk was involved.
+
+This is something to keep in mind when you measure programs.
+Suppose you compare two loops that go over the same big array.
+Whichever loop goes first pays for all the page faults, and will look slow for no fault of its own.
+
+Now let us change the experiment slightly.
+Before writing to the pages, we read from them.
+Try to predict the third line before you look at it.
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & ns/page & faults/page \\
+\midrule
+first read & 404 & 1 \\
+second read & 3 & 0 \\
+first write & 982 & 1 \\
+second write & 16 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The first read causes a fault, as expected.
+But, why does the first write cause \emph{another} fault?
+By then, each page was already touched, twice.
+
+The explanation is that the kernel is lazy, once more.
+If we read from a page that was never written, then we must see zeros.
+For this, there is no need to give us a frame of our own:
+  the kernel has one frame full of zeros,
+  and it maps all such pages to it, as read-only.
+When we finally write, the processor sees that the mapping is read-only, and faults.
+The handler sees that the VM area does permit writing,
+  so this is not a mistake of the program: it is a copy-on-write.
+Only now do we get our own frame.
+Incidentally, this shows that the mapping from pages to frames need not be one-to-one:
+  after the first pass, $2^{17}$~pages were mapped to the same frame.
+
+The same trick makes \.{fork} cheap, as we will see in \cref{ch:08-multiprocessing}.
+
+
+\section{Page Replacement}\label{sec:page-replacement}
+
+In step~4 we said that the kernel `finds a free frame'.
+What if there is none?
+Then, some page must lose its frame.
+The kernel picks a \df{victim} page, removes its mapping from the page table,
+  and reuses its frame.
+
+What happens to the content of the victim?
+It depends.
+If it is identical to what is on the disk, then it can be forgotten.
+For example, this is the case for pages that contain code.
+If the page is dirty, then it must first be written to the disk.
+So, clean victims are cheaper than dirty ones.
+(In practice, Linux does not wait until there is no free frame at all.
+When free frames become scarce, a kernel thread starts to look for victims in the background.)
+
+Which page should be the victim?
+Ideally, one that will not be needed soon.
+We cannot see the future, but we can look at the past:
+  if a page was not used recently, then perhaps it won't be used soon either.
+This suggests to evict the page that was \emph{least recently used},
+  which is a strategy known as \df{LRU}\null.
+There is a catch.
+To implement LRU we would need to record the time of each memory access.
+But, the kernel does not \emph{see} memory accesses;
+  that is the whole point of having translation done in hardware.
+The kernel sees only the page faults.
+
+The hardware offers a small consolation.
+Each page table entry has an \df{accessed} bit,
+  which the processor sets whenever it uses that entry for a translation.
+The kernel can read this bit, and it can clear it.
+So, the kernel can find out \emph{whether} a page was accessed since the bit was last cleared,
+  but not \emph{when}, and not how many times.
+Is one bit enough?
+
+\subsection*{The Clock algorithm}
+
+Imagine that the frames are arranged in a circle, and that a clock hand points to one of them.
+When we need a victim, we look at the frame under the hand.
+If its accessed bit is set, then we clear the bit, and we move the hand to the next frame:
+  the page gets a second chance.
+If its accessed bit is not set, then this is our victim.
+Here is the code, from \.{Clock.java}:
+\begin{javacode}
+          while (accessed[hand]) {
+            accessed[hand] = false;
+            hand = (hand + 1) % size;
+          }
+          frame = hand;
+          hand = (hand + 1) % size;
+\end{javacode}
+Does the loop terminate?
+Yes: if all the bits are set,
+  then the hand clears them all, returns to where it started, and finds there a cleared bit.
+But, this means that finding one victim may require looking at all the frames,
+  and there may be millions of them.
+Is this a problem?
+Not on average.
+
+\begin{theorem}\label{th:clock-cost}
+Consider a sequence of $n$~memory accesses, starting with all accessed bits cleared.
+In total, the Clock algorithm clears a bit at most $n$~times.
+\end{theorem}
+\begin{proof}
+We only clear bits that are set.
+Each access sets at most one bit, so bits become set at most $n$~times.
+Between two moments when the same bit is cleared, it must become set.
+Thus, bits are cleared at most as many times as they become set.
+\end{proof}
+In other words, an expensive search for a victim is paid for by the many accesses
+  that came before it.
+
+And how good are the victims?
+When a page gets a frame, the hand has just passed over that frame.
+From then on, the bit tells us whether the page was accessed since the hand last passed.
+So, the victim is always a page that was not accessed during the last full turn of the hand.
+It need not be the least recently used one, but it is one that was not used for a while.
+
+Let us see how this works on an example.
+The script \.{gen-cache.py} generates sequences of accesses that have some locality:
+  at any time, there is a set of $50$~hot pages, out of~$1000$, and this set changes slowly.
+Here is the number of page faults for $100{,}000$ accesses:
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Frames & Optimal & LRU & Clock & FIFO \\
+\midrule
+$10$ & $49986$ & $79381$ & $79413$ & $79410$ \\
+$20$ & $28828$ & $59131$ & $59083$ & $59170$ \\
+$40$ & $6581$ & $19977$ & $20099$ & $21331$ \\
+$80$ & $1456$ & $1792$ & $1793$ & $2588$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+FIFO evicts the page that got its frame first, and ignores the accessed bits.
+The optimal strategy knows the future, so it is there only for comparison.
+What do we see?
+When the hot pages do not fit in memory, no realistic strategy helps much.
+This is the thrashing we met at the beginning of the chapter.
+When the hot pages do fit, Clock is about as good as LRU, and FIFO is clearly worse.
+On this example, one bit \emph{is} enough.
+(This is one synthetic workload, not a theorem.
+To repeat the experiment, run \.{gen-cache.py -A local -L 100000 -M 1000 -H 50 -C 80},
+  and give the result to the simulators.)
+
+The Linux kernel uses more complicated algorithms,
+  which keep pages in several lists according to how recently they seem to have been used.
+But, the accessed bit remains the main source of information.
+
+Now take a step back.
+We have a small and fast memory, a big and slow one,
+  and we must decide what to keep in the small one.
+Nothing in this problem is specific to pages.
+We will study it in general in \cref{ch:caching},
+  where we will also see how far from optimal LRU and FIFO can be.
 
 
 \todo{Add a section about page allocation.}
@@ -364,6 +606,25 @@ It can contain whether that page should or should not be writable;
     see \.{vm\_operations\_struct} in \.{include/linux/mm.h}.
   One of these operations is the page fault handler.
   Why might we want different VM areas to have different fault handlers?
+\item
+  $\blacktriangleright$
+  The program from \cref{sec:page-fault} calls \.{mmap} and then writes one byte.
+  Suppose it would ask for $1$~TiB instead of $4$~KiB, and then would still write only one byte.
+  How many frames would it get?
+  Try it.
+  [Hint: If \.{mmap} fails, read about \.{MAP\_NORESERVE} in `\.{man 2 mmap}'.]
+\item
+  Change \.{touch.c} so that it calls \.{fork} after the first pass over the pages,
+    and then the child writes to all pages.
+  Predict how many faults the child has, then measure.
+\item
+  $\blacktriangleright$
+  Suppose that no page is accessed twice.
+  Show that Clock and FIFO choose the same victims.
+\item
+  \autoref{th:clock-cost} bounds the total cost.
+  Give a sequence of accesses for which one particular search for a victim
+    clears the bits of all the frames.
 \item
   In the Linux kernel, page allocation is done using the buddy system.
   Look at the implementation in \.{mm/page\_alloc.c}.
