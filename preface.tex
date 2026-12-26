@@ -1,0 +1,67 @@
+\chapter{Preface}\label{ch:preface}
+
+Here are two small puzzles.
+A loop adds~$3$ to every $8$th element of a big array.
+We change it to visit only every $16$th element, so it does half the work.
+Yet, it takes almost as long as before.
+In another program, a thousand threads increment a counter, once each.
+At the end, the counter is \emph{sometimes}~$998$.
+
+You cannot explain either of these by looking at the program alone.
+Most of the time, we can afford not to know what happens below our programs;
+  that is what makes it possible to write big programs at all.
+But, once in a while, what is below shows through,
+  and then it helps to know what is there.
+This book is about what is there:
+  how memory, files, networks, and processors are made to look simpler than they are,
+  and what it costs.
+
+\section*{Who is this book for?}
+
+I have in mind a reader who can already program,
+  but who never looked below the standard library.
+You may be a student, or you may have been writing software for years.
+
+I assume three things.
+First, you can read code that uses loops, functions, and arrays.
+Most examples are in C, and a few are in Java.
+If you know one but not the other, then you will be fine;
+  if you never saw a pointer, then keep a C~book nearby~\citep{c-book}.
+Second, you are comfortable with a short proof; for example, one by induction.
+Third, you have access to a Linux machine, real or virtual.
+You can read the book without one, but you would miss half the fun.
+
+I do \emph{not} assume that you know how a processor works,
+  or that you want to write an operating system.
+
+\section*{What is in, and what is out?}
+
+There are thick books on operating systems, and some of them are very good.
+One is \emph{Operating Systems: Three Easy Pieces}, which is also free~\citep{ostep}.
+This one is short, so it has to choose.
+I prefer to look at a few mechanisms closely enough
+  that we can say \emph{why} they work, and not only \emph{that} they work.
+Sometimes the `why' is a proof.
+Sometimes it is a measurement, in which case the program is in the directory \.{code/},
+  so that you can repeat the measurement on your computer.
+Your numbers will differ from mine.
+If the shape of the plot differs too, then you found something worth explaining.
+
+The price is that much is left out.
+You will not find here
+  how to write a device driver,
+  how a computer boots,
+  how virtual machines and containers work,
+  or how to defend a system from an attacker.
+Also, I use Linux as the main example, and I do not try to survey other systems.
+Where the real code is more complicated than the idea, I present the idea,
+  and I try to say what I simplified.
+
+\section*{How to read it}
+
+Memory, files, networks, and processors are discussed in this order,
+  but you can start with any of them.
+For each, we look first at how to use it and then at how it is implemented.
+(Memory gets a third chapter, on caching, which is useful for all the others.)
+Before you run a program from \.{code/}, try to predict what it will do.
+Being wrong is the interesting case.

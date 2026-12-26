@@ -8,6 +8,10 @@ Started 2026-12-26, from a read-through of all eleven chapters at commit `ee5bde
   was last taught in 2019. The revived book is for a wider audience.
 - **What the book is.** Short, with proofs and measurements. This is also its reason
   to exist next to good free textbooks such as *Operating Systems: Three Easy Pieces*.
+- **Reader.** Can already program, is comfortable with a short proof, and has never
+  looked below the standard library. See `preface.tex`.
+- **Bitcoin is cut.** The chapter is in the git history, up to commit `3539734`.
+- **Title.** Open to change; not chosen yet.
 - **Voice.** Radu's voice stays. Revisions change what is wrong, missing, or dated;
   they do not smooth out the prose.
 
@@ -40,9 +44,8 @@ Started 2026-12-26, from a read-through of all eleven chapters at commit `ee5bde
 4. **Uneven level.** The reader is told what a `.h` file is, then meets an exchange
    argument for the optimality of MIN. State the prerequisites, and mark optional
    parts consistently.
-5. **Bitcoin is a weak ending.** The preamble has dated and the chapter uses almost
-   nothing from the earlier ones. Cut it or make it an appendix. A small web server or
-   key-value store would combine threads, sockets, files, and caches.
+5. **The book needs an ending.** Bitcoin was a weak one, and is now cut. A small web
+   server or key-value store would combine threads, sockets, files, and caches.
 
 ## Errors fixed on 2026-12-26
 
@@ -84,8 +87,6 @@ Smaller ones, found along the way:
   happens without any interruption.
 - Ch. 10: "schedulable if and only if total utilisation is at most N" needs its
   assumptions stated.
-- Ch. 11: the privacy section understates how much can be learnt from a public ledger,
-  and "voting" is a loose description of the longest-chain rule.
 - Kernel code was written against Linux 4.x and has not been compared with a current
   kernel. CFS is no longer the default fair scheduler (EEVDF is).
 
@@ -108,6 +109,6 @@ Smaller ones, found along the way:
 
 1. ~~Fix the errors.~~
 2. ~~Bring the code into the repository, so that measurements can be repeated.~~
-3. Write one page: who the book is for, what it assumes, what it leaves out.
+3. Agree on the preface (drafted in `preface.tex`) and on a title.
 4. Fill the virtual memory and concurrency gaps.
 5. Revise the other chapters to follow the caching pattern.
