@@ -38,7 +38,6 @@ Started 2026-12-26, from a read-through of all eleven chapters at commit `ee5bde
 3. **Gaps in the core material.**
    - Kernel entry: system calls, interrupts, the timer that makes pre-emption possible.
    - Files: how an inode finds its data blocks; crash consistency.
-   - Concurrency: deadlock; condition variables with the `while (!condition)` loop.
    - Networks: how TCP achieves reliability; congestion control.
 4. **Uneven level.** The reader is told what a `.h` file is, then meets an exchange
    argument for the optimality of MIN. State the prerequisites, and mark optional
@@ -82,8 +81,6 @@ Smaller ones, found along the way:
   The chapter's own example does not show it. Needs a source, a measurement, or a
   weaker claim.
 - Ch. 2: requiring a free block of size at least n+3 rejects exact fits.
-- Ch. 9: the race is explained by a thread being interrupted. On several cores it
-  happens without any interruption.
 - Ch. 10: "schedulable if and only if total utilisation is at most N" needs its
   assumptions stated.
 - Kernel code was written against Linux 4.x and has not been compared with a current
@@ -109,5 +106,5 @@ Smaller ones, found along the way:
 1. ~~Fix the errors.~~
 2. ~~Bring the code into the repository, so that measurements can be repeated.~~
 3. ~~Agree on the preface and on a title.~~
-4. ~~Fill the virtual memory gap~~, then the concurrency gap.
+4. ~~Fill the virtual memory and concurrency gaps.~~
 5. Revise the other chapters to follow the caching pattern. Details in `todo.md`.

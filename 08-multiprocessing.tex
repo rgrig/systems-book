@@ -189,13 +189,38 @@ You can find a more or less complete example in the accompanying \.{pgrep.c}.
 Processes are nicely isolated from one another by the operating system.
 But, on the negative side, forking a process is a fairly expensive operation,
   because the whole state of the process needs to be cloned.
-Linux does the cloning in a lazy fashion, so the price is not paid upfront.
+Linux does the cloning in a lazy fashion, using copy-on-write (\cref{sec:page-fault}),
+  so most of the price is not paid upfront.
 Threads are not nicely isolated from one another: they share the same state.
 But, on the positive side, creating a thread is a fairly cheap operation.
 The difference in speed between processes and threads applies not only to creation:
   communication also tends to be more expensive between processes
   than it is between threads.
-So, let's take a look at how to use threads.
+
+How big is the difference?
+The program \.{spawn.c} starts a thread that does nothing, waits for it to finish,
+  and repeats this $1000$~times.
+Then it does the same with processes.
+Before doing so, it writes to some amount of memory, so that there is something to clone.
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Memory in use & $\approx0$ & $64$~MiB & $512$~MiB \\
+\midrule
+thread & $0.02$~ms & $0.02$~ms & $0.02$~ms \\
+process & $0.1$~ms & $2$~ms & $12$~ms \\
+\bottomrule
+\end{tabular}
+\end{center}
+(All measurements in this chapter were done with Linux~7.0 on an Intel i7-1260P,
+  and with \.{gcc~-O2}.)
+For threads, the amount of memory does not matter, because nothing is cloned.
+But, why does it matter for processes, if the cloning is lazy?
+Because only the \emph{frames} are copied lazily.
+The child needs its own page table right away,
+  and the page table is bigger if more pages are in use.
+
+Now let's take a look at how to use threads.
 
 Here we create a number of identical threads:
 \begin{ccode}
@@ -247,17 +272,99 @@ If the \.{counter} starts at~$0$,
 Alas, it turns out that
   \.{counter} is \emph{sometimes} a bit smaller than \.{thread\_count}.
 What is going on?
+
+\subsection{Races}\label{sec:races}
+
 The issue is that the increment operation is not atomic.
 It involves fetching data from memory to a register in the processor,
   actually incrementing the value,
   and then moving the data back to memory.
-It is possible, although not very likely,
-  that a thread is interrupted in the middle of this process.
-When the interrupted thread continues,
-  it will operate on a stale value of \.{counter}.
-And all modifications done by other threads to \.{counter} are lost
-  because the interrupted thread now writes back to memory
-    an old value of \.{counter}.
+Suppose that the counter is~$7$, and that two threads fetch it at about the same time.
+Both compute~$8$, and both write~$8$ back to memory.
+Two increments were done, but the counter grew by only~$1$.
+Such a situation, in which the result depends on who happens to be faster,
+  is called a \df{race}.
+
+For this to happen, the second thread must fetch the counter after the first thread does,
+  but before the first thread writes it back.
+There are two ways.
+If the threads run on different cores, then they simply run at the same time.
+If the threads run on the same core, then the first one must be interrupted by the scheduler
+  exactly between its fetch and its write.
+
+How often does this happen?
+The program \.{race.c} lets each thread increment the counter many times.
+Here is what I got with two threads, in five runs for each row:
+\begin{center}
+\begin{tabular}{@{}rr@{}}
+\toprule
+Increments per thread & Lost increments \\
+\midrule
+up to $10^4$ & none \\
+$10^5$ & between $0\%$ and $27\%$ \\
+$10^6$ & between $37\%$ and $50\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Why is nothing lost in the first row?
+Creating a thread takes about $20$~microseconds, and
+  $10^4$~increments take about~$5$.
+So, the first thread is likely done by the time the second one starts.
+This is what makes races so unpleasant.
+The program is wrong, but a small test would not tell you so.
+
+I also forced both threads to run on the same core.
+In four out of five runs nothing was lost.
+In the fifth, exactly half of the $2\times10^6$ increments were lost.
+Can you guess what happened?%
+\footnote{
+  Most likely, one thread was interrupted between its fetch and its write.
+  Meanwhile, the other thread did all its $10^6$ increments.
+  Then, the first thread continued, and overwrote them all with one old value.
+}
+
+It is natural to ask how bad it can get.
+Suppose there are two threads, and each does $n$~increments.
+Surely, at least one of the threads makes progress at any time, so we get at least~$n$?
+This is tempting, but wrong.
+
+\begin{theorem}\label{th:race-two}
+Suppose two threads do $n\ge2$ increments each on a counter that starts at~$0$,
+  and that each fetch and each write is atomic.
+Then, the final value is at least~$2$, and it can be exactly~$2$.
+\end{theorem}
+\begin{proof}
+To get exactly~$2$, call the threads A and~B, and do the following:
+\begin{enumerate}
+\item A fetches~$0$;
+\item B does $n-1$ of its increments;
+\item A writes~$1$, thus wiping out what B did;
+\item B fetches~$1$, for its last increment;
+\item A does its remaining $n-1$ increments;
+\item B writes~$2$, thus wiping out what A did.
+\end{enumerate}
+
+To see that the final value cannot be smaller, consider the last write.
+The thread who does it is doing its last increment.
+Because $n\ge2$, this thread already wrote to the counter before the last time it fetched.
+All values ever written are at least~$1$, so the last fetch got at least~$1$.
+Hence, the last write writes at least~$2$.
+\end{proof}
+
+So far we assumed that the processor does what the program says.
+This, too, is a simplification.
+In the C~standard, a race on a normal variable is undefined behaviour,
+  just like accessing an array out of bounds.
+In particular, the compiler may assume that there are no races,
+  and replace our loop by one big addition.
+(It does: if I remove the word \.{volatile} from \.{race.c}, then the race seems to disappear.
+Of course, it is still there, only harder to see.)
+Also, processors may make the writes of one thread visible to the other threads later than you'd expect.
+The rules about who can see what, and when, are called a \df{memory model}, and they are subtle.
+Fortunately, there is an easy way to stay away from these subtleties:
+  avoid races.
+
+\subsection{Mutexes}
 
 To ensure that \.{counter} is incremented properly, we can use a mutex.
 We bracket the increment operation by locking and unlocking a mutex.
@@ -279,11 +386,50 @@ Acquiring a mutex means taking the token from the table and holding it;
 releasing a mutex means putting the token back on the table.
 The main guarantee offered by a mutex is that only one thread can hold it,
   at any time.
-In our case,
-  since all threads that operate on \.{counter}
-    do so while holding \.{counter\_mutex},
-  it follows that the operations on counter are atomic:
-  they appear as if they are done in one step.
+Moreover, a thread that acquires the mutex sees
+  everything that was written by the threads that held the mutex before.
+These two guarantees are all we need.
+
+\begin{theorem}
+If each increment is bracketed as above,
+  and the counter is not used in any other way,
+  then after $m$~increments the counter is~$m$ more than it was at the beginning.
+\end{theorem}
+\begin{proof}
+Only one thread can hold the mutex at any time, so the bracketed increments do not overlap.
+Thus, they happen one after another, in some order.
+We do not know which order, but it doesn't matter.
+The first increment fetches the initial value.
+Each of the following increments fetches the value written by the one just before it,
+  because nobody else writes in-between.
+So, by induction, after $k$~increments the counter has grown by exactly~$k$.
+\end{proof}
+
+What is the price?
+Here is the average time per increment, in nanoseconds,
+  for $4\times10^6$~increments divided equally among threads:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Threads & 1 & 2 & 4 & 8 \\
+\midrule
+no protection (wrong!) & 0.5 & 0.5 & 0.6 & 0.4 \\
+atomic increment & 4 & 11 & 13 & 16 \\
+mutex & 13 & 47 & 67 & 105 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The second row uses a special instruction of the processor,
+  which does the fetch, the addition, and the write in one step.
+In C, you get it by declaring the counter as \.{atomic\_int}.
+This is faster than a mutex, but works only for simple operations on one variable.
+
+Notice that more threads make the program \emph{slower}.
+This shouldn't be a surprise.
+The increments must happen one after another, so there is nothing to gain from more cores;
+  and there is something to lose, because the threads must coordinate.
+Real programs look better than this, because they do most of their work without holding a mutex.
+The lesson is to hold mutexes for a short time, not to avoid them.
 
 Now observe what is happening here.
 On the one hand, communication between threads would appear to be simpler:
@@ -292,21 +438,105 @@ On the one hand, communication between threads would appear to be simpler:
 On the other hand, if we do not do some extra work to synchronize threads,
   our modifications to shared variables can have surprising effects.
 
+\subsection{Deadlock}\label{sec:deadlock}
+
+With one mutex, we avoid races.
+With two mutexes, there is a new way in which things can go wrong.
+Suppose thread~A holds mutex~$1$ and wants mutex~$2$,
+  while thread~B holds mutex~$2$ and wants mutex~$1$.
+Neither will ever continue.
+This is a \df{deadlock}.
+
+For example, suppose that each bank account has its own mutex.
+To transfer money we need to modify two accounts, so we lock both:
+  first the source, and then the target.
+It looks reasonable.
+But, if Alice sends money to Bob at the same time as Bob sends money to Alice,
+  then we may be in trouble.
+
+In general, a deadlock on mutexes is a cycle of threads $A_1,A_2,\ldots,A_n$
+  such that each $A_i$ waits for a mutex held by~$A_{i+1}$,
+  and $A_n$ waits for a mutex held by~$A_1$.
+There is a simple discipline that prevents such deadlocks.
+
+\begin{theorem}\label{th:lock-order}
+Number the mutexes.
+If each thread only ever asks for a mutex whose number is
+  bigger than the numbers of all the mutexes it already holds,
+  then there is no deadlock on mutexes.
+\end{theorem}
+\begin{proof}
+Suppose there is a cycle $A_1,\ldots,A_n$ as above.
+Let $m_i$ be the number of the mutex that $A_i$ waits for.
+This mutex is held by~$A_{i+1}$, which waits for~$m_{i+1}$.
+By assumption, $m_i < m_{i+1}$.
+Going around the cycle, we get $m_1 < m_2 < \cdots < m_n < m_1$, which is impossible.
+\end{proof}
+
+For bank accounts, we could first lock the account with the smaller account number,
+  no matter in which direction the money goes.
+
+\subsection{Condition Variables}
+
 Mutexes are just one synchronization primitive.
 Another one are \df{condition variables}.
+They are used when a thread cannot continue until some other thread does something;
+  for example, until some other thread puts a message in a queue.
 A call to
 \begin{ccode}
 pthread_cond_wait(&condition_variable, &mutex);
 \end{ccode}
 will release \.{mutex} (which must be held),
   wait until the condition variable is signaled,
-  and then reaquire \.{mutex} and continue.
-\todo{Add more detail.}
+  and then reacquire \.{mutex} and continue.
 To signal a condition variable, you call
 \begin{ccode}
 pthread_cond_signal(&condition_variable);
 \end{ccode}
+This wakes up at least one of the threads that wait, if there are any.
+(To wake up all of them, call \.{pthread\_cond\_broadcast}.)
+
+Despite its name, a condition variable does not know what the condition is.
+It does not even remember that it was signaled:
+  if nobody is waiting, then the signal is lost.
+So, the condition must be stored somewhere else, in normal variables that are protected by the mutex.
+The thread that waits should always look like this:
+\begin{ccode}
+pthread_mutex_lock(&mutex);
+while (!condition) pthread_cond_wait(&condition_variable, &mutex);
+// Here, the condition holds, and we hold the mutex.
+pthread_mutex_unlock(&mutex);
+\end{ccode}
+And the thread that makes the condition true should look like this:
+\begin{ccode}
+pthread_mutex_lock(&mutex);
+// Make the condition true.
+pthread_cond_signal(&condition_variable);
+pthread_mutex_unlock(&mutex);
+\end{ccode}
+
+It is instructive to see what goes wrong if we take shortcuts.
+\begin{itemize}
+\item
+  Why check the condition before waiting?
+  Because the signal may have been sent already, and it will not be sent again.
+\item
+  Why check the condition \emph{again} after waiting?
+  Because between the signal and the moment when we reacquire the mutex,
+    a third thread may have made the condition false.
+  Also, \.{pthread\_cond\_wait} is allowed to return even if nobody signaled.
+  Hence, use \.{while}, not~\.{if}.
+\item
+  Why hold the mutex when making the condition true?
+  Otherwise, this could happen just after the first thread saw that the condition is false,
+    but just before it started to wait.
+  The signal would be lost, and the first thread might wait forever.
+\end{itemize}
+The last point also explains why \.{pthread\_cond\_wait} needs to know about the mutex:
+  releasing the mutex and starting to wait must be done in one step.
+
 A combination of a mutex with a condition variable is called a \df{monitor}.
+We will see a complete example, a queue, in \cref{ch:web-server}.
 
 It's worth observing that Java objects are essentially monitors.
 Each Java object has associated a mutex and a condition variable,
@@ -324,6 +554,8 @@ For example,
   (1)~you can lock a mutex in one function and unlock in a different one; and
   (2)~you can associate a condition variable with one mutex,
     and later in the execution associate it with a different mutex.
+
+\subsection{Other Primitives}
 
 Another interesting synchronisation primitive is the readers--writer lock.
 The relevant functions are
@@ -351,7 +583,16 @@ It is used to protect some variable or data structure,
   which we can inspect and modify.
 If we just inspect it, then we acquire the RW-lock in read mode.
 If we also modify it, then we acquire the RW-lock in write mode.
-\todo{semaphore.h}
+
+Finally, a \df{semaphore} is a counter that is never negative.
+The function \.{sem\_post} increments it.
+The function \.{sem\_wait} decrements it; but, if the counter is~$0$, then it first waits for somebody to increment it.
+If the counter starts at~$1$, then we can use a semaphore much like a mutex.
+If the counter starts at~$5$, then at most $5$~threads can be at the same time
+  between \.{sem\_wait} and \.{sem\_post},
+  which is useful if there are $5$~copies of some resource.
+Unlike condition variables, semaphores do remember:
+  a call to \.{sem\_post} is not lost if nobody is waiting.
 
 
 \section{Exercises}
@@ -375,6 +616,24 @@ If we also modify it, then we acquire the RW-lock in write mode.
 \item
   $\blacktriangleright$
   When are zombies reaped?
+\item
+  $\blacktriangleright$
+  \autoref{th:race-two} assumes $n\ge2$.
+  What are the possible final values for $n=1$?
+\item
+  Generalise \autoref{th:race-two} to $k$~threads.
+  Which final values are possible?
+  [Hint: For small $k$ and~$n$, you can write a program that tries all interleavings.]
+\item
+  Write a program that transfers money between two accounts, in both directions, from two threads.
+  Make it deadlock.
+  Then, use \autoref{th:lock-order} to fix it.
+\item
+  Implement a semaphore, using a mutex and a condition variable.
+\item
+  $\blacktriangleright$
+  \autoref{th:lock-order} speaks only about mutexes.
+  Find a program that has just one mutex and one condition variable, and gets stuck.
 \item
   Read `\.{man mq\_overview}'.
 \item

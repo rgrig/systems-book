@@ -433,7 +433,8 @@ Only now do we get our own frame.
 Incidentally, this shows that the mapping from pages to frames need not be one-to-one:
   after the first pass, $2^{17}$~pages were mapped to the same frame.
 
-The same trick makes \.{fork} cheap, as we will see in \cref{ch:08-multiprocessing}.
+The same trick makes \.{fork} a lot cheaper than it would otherwise be,
+  as we will see in \cref{ch:08-multiprocessing}.
 
 
 \section{Page Replacement}\label{sec:page-replacement}

@@ -12,3 +12,6 @@
   - the measurements, which were run on your computer but not by you.
 - [ ] Review the new sections of `02-virtual-memory.tex`: *A Page Fault, Step by Step*
       and *Page Replacement*. The measurements there have the same status.
+- [ ] Review the *Threads* section of `08-multiprocessing.tex`, most of which is new or
+      reworked: races, mutexes, deadlock, condition variables. The proof that two racing
+      threads can end at 2 is a known puzzle; add a reference if you have one.

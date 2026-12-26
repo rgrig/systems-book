@@ -21,9 +21,9 @@ the command that repeats it.
 | 6 Implementing files | no | no | partly |
 | 7 Network basics | no | pigeons vs `curl` | partly |
 | 8 Network internals | routing | no | partly |
-| 9 Processes and threads | no | the race, no numbers shown | no |
+| 9 Processes and threads | mutex, race, lock order | race, `fork`, mutex | yes |
 | 10 Schedulers | half of one | simulations only | yes |
-| 11 Web server (draft) | lock order | throughput, silent client | yes |
+| 11 Web server (draft) | uses lock order from Ch. 9 | throughput, silent client | yes |
 
 ## By chapter
 
@@ -82,15 +82,12 @@ the command that repeats it.
 - [ ] P3: say how OSPF differs from the sketch (areas, for example).
 
 ### 9 Processes and threads
-- [ ] P1, measurement: show how often the race loses an update, for increasing numbers of
-      threads and iterations.
-- [ ] P1, measurement: `fork` versus `pthread_create`, and the cost of a mutex with and
-      without contention.
-- [ ] P1, proof: a mutex makes the counter correct.
-- [ ] Deadlock is first defined in Ch. 11. Consider moving it here, with the theorem.
-- [ ] Condition variables need the `while` loop here too, not only in Ch. 11.
-- [ ] P3: the race does not need an interruption when there are several cores. Mention
-      that data races are undefined behaviour in C, and that memory models exist.
+Done on 2026-12-26: measurements of the race, `fork` versus threads, and mutexes; proofs
+for the mutex, the worst race, and lock ordering; `while` around condition variables.
+- [ ] P1: the *Processes* section has no proof or measurement. Candidate: throughput of a
+      pipe versus a message queue versus shared memory, which would back the claim that
+      communication is more expensive between processes than between threads.
+- [ ] P2: `pgrep.c` is only mentioned. Explain it, or drop it.
 
 ### 10 Schedulers
 - [ ] Missing mechanism: the timer interrupt, and what a context switch does.
@@ -107,7 +104,7 @@ the command that repeats it.
 
 ## Suggested order
 
-1. Chapter 9, because the web server depends on it.
+1. ~~Chapter 9~~
 2. Chapter 5, which needs only two small experiments.
 3. Chapter 4, the missing proof and the missing setup.
 4. Chapters 2, 10, 6, 8, 7.

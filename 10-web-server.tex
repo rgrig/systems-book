@@ -89,7 +89,7 @@ Each worker repeatedly gets a connection from the queue and serves it.
 
 The queue is shared, so it needs a mutex.
 But a mutex is not enough: what should a worker do if the queue is empty?
-It must wait until something changes, which is what condition variables are for.
+It must wait until something changes, which is what condition variables are for (\cref{ch:08-multiprocessing}).
 \begin{ccode}
 int get(void) {
   pthread_mutex_lock(&queue_mutex);
@@ -104,7 +104,8 @@ int get(void) {
 \end{ccode}
 Why is there a \.{while} on line~3, rather than an \.{if}?
 After all, somebody signals \.{not\_empty} only after adding a connection to the queue.
-Consider what happens with an~\.{if}:
+We saw the reason already, but it is good to have a concrete example.
+Here is what could happen with an~\.{if}:
 \begin{enumerate}
 \item Worker~A finds the queue empty, and waits.
 \item The main thread adds a connection, and signals.
@@ -190,32 +191,9 @@ This technique is called \df{reference counting},
 
 \section{Can It Get Stuck?}
 
-With two mutexes, there is a new way in which things can go wrong.
-Suppose thread~A holds mutex~$1$ and wants mutex~$2$,
-  while thread~B holds mutex~$2$ and wants mutex~$1$.
-Neither will ever continue.
-This is a \df{deadlock}.
-In general, a deadlock on mutexes is a cycle of threads $A_1,A_2,\ldots,A_n$
-  such that each $A_i$ waits for a mutex held by~$A_{i+1}$,
-  and $A_n$ waits for a mutex held by~$A_1$.
-
-There is a simple discipline that prevents such deadlocks.
-
-\begin{theorem}\label{th:lock-order}
-Number the mutexes.
-If each thread only ever asks for a mutex whose number is
-  bigger than the numbers of all the mutexes it already holds,
-  then there is no deadlock on mutexes.
-\end{theorem}
-\begin{proof}
-Suppose there is a cycle $A_1,\ldots,A_n$ as above.
-Let $m_i$ be the number of the mutex that $A_i$ waits for.
-This mutex is held by~$A_{i+1}$, which waits for~$m_{i+1}$.
-By assumption, $m_i < m_{i+1}$.
-Going around the cycle, we get $m_1 < m_2 < \cdots < m_n < m_1$, which is impossible.
-\end{proof}
-
-Our server satisfies the condition for a boring reason:
+The server has two mutexes, so we should worry about deadlock (\cref{sec:deadlock}).
+We know that there is none if each thread asks for mutexes in increasing order.
+Our server satisfies this condition for a boring reason:
   no thread ever holds two mutexes.
 (Check this! Look for what is called between each lock and the corresponding unlock.)
 
