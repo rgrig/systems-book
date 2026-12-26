@@ -91,8 +91,13 @@ Smaller ones, found along the way:
 
 ## Housekeeping
 
-- The accompanying programs are not in this repository; at least some are in
-  `../co527-opsys/code`. That `copy.c` still has the loop that never ends on errors.
+- The accompanying programs are now in `code/`, copied from `../co527-opsys/code`.
+  Fixed since: endless loops on write errors (`copy.c`, `p1.c`), `FD_ISSET` on -1
+  (`counter.c`, and the snippet in Ch. 5), reading from all children (`procs.c`), and
+  10 repetitions after a warm-up pass instead of 1000 (`p3.c`).
+- Ch. 4: state the machine and compiler flags for the measurement. With `gcc -O2` on an
+  i7-1260P the shape matches the book (24% drop from K=1 to K=2, then flat up to 16).
+  With `-O0` there is no plateau until about K=8, because the loop itself dominates.
 - "Lecture", "module", "last time", and references to Kent should go.
 - Citations: move the hand-numbered lists to BibTeX.
 - Several figures are photos of hand drawings, marked TODO for TikZ.
@@ -102,7 +107,7 @@ Smaller ones, found along the way:
 ## Proposed order
 
 1. ~~Fix the errors.~~
-2. Bring the code into the repository, so that measurements can be repeated.
+2. ~~Bring the code into the repository, so that measurements can be repeated.~~
 3. Write one page: who the book is for, what it assumes, what it leaves out.
 4. Fill the virtual memory and concurrency gaps.
 5. Revise the other chapters to follow the caching pattern.

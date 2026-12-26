@@ -351,7 +351,7 @@ Normally, we just read from it and count the bytes.
 But, it could also be we reached the end of file, or that an error occurred,
   in which case we close the file.
 \begin{ccode}
-for (int i = 0; i < n; ++i) if (FD_ISSET(files[i], &all)) {
+for (int i = 0; i < n; ++i) if (files[i] != -1 && FD_ISSET(files[i], &all)) {
   ssize_t r = read(files[i], buffer, buffer_size);
   if (r <= 0) { // end of file reached, or error
     close(files[i]);
