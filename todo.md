@@ -16,7 +16,7 @@ the command that repeats it.
 | 1 Introduction | not needed | not needed | not needed |
 | 2 Dynamic memory | no | no | partly |
 | 3 Virtual memory | Clock cost | first touch, replacement | partly |
-| 4 Caching | MIN, LRU | cache effects, no setup given | yes |
+| 4 Caching | MIN, FIFO and LRU, monotone LRU | cache effects, order of visits | yes |
 | 5 Using files | model of copying | copying, printing | yes |
 | 6 Implementing files | no | no | partly |
 | 7 Network basics | no | pigeons vs `curl` | partly |
@@ -43,12 +43,11 @@ the command that repeats it.
 - [ ] Old TODOs: standard areas picture, file-backed areas, page allocation.
 
 ### 4 Caching
-- [ ] P1, proof: `th:fifo-lru-almost-optimal` is stated without a proof.
-- [ ] P1: simplify the proofs for MIN and for the LRU suffix lemma (old TODOs).
-- [ ] P2: state machine and flags for the first plot, and explain the drop from K=1 to
-      K=2, which depends on the flags (see `revision-notes.md`).
-- [ ] P3: hardware caches have several levels and prefetch; the model has one level and
-      does not. Prefetching may affect the plot. Check before claiming it.
+Done on 2026-12-26: setup and new plots for the first measurement, with and without
+optimisations; proof that FIFO and LRU are almost optimal; shorter proofs for MIN and for
+the monotonicity of LRU; what the model leaves out.
+- [ ] P1, measurement: separate the effect of TLB faults from that of prefetching.
+- [ ] Say more about real caches: levels, sizes, sharing between cores.
 
 ### 5 Using file systems
 Done on 2026-12-26: buffer size, with a model that predicts it; `printf` versus `write`;
@@ -106,5 +105,5 @@ for the mutex, the worst race, and lock ordering; `while` around condition varia
 
 1. ~~Chapter 9~~
 2. ~~Chapter 5~~
-3. Chapter 4, the missing proof and the missing setup.
+3. ~~Chapter 4~~
 4. Chapters 2, 10, 6, 8, 7.

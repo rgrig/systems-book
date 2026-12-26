@@ -20,3 +20,6 @@
 - [ ] Decide on terminology: Ch. 5 calls one thread per file "asynchronous I/O
       multiplexing". Usually, "asynchronous I/O" means something else (`aio`, `io_uring`),
       so readers may be confused. I left it as it was.
+- [ ] Review the proofs in `03-caching.tex`. I replaced your proof that MIN is optimal, and
+      its figure, by a shorter case analysis; and your two lemmas on LRU by one. If you
+      prefer the originals, they are in the git history, at commit `b1f0dbd`.

@@ -14,6 +14,9 @@ Consider the following code:
   for (int i = 0; i < (1 << 27); i += K) arena[i] += 3;
 \end{ccode}
 Here, \.{arena} is an array of $2^{27}$~integers obtained via \.{mmap}.
+(The full program is \.{p3.c}.
+I compiled it with \.{gcc~-O2}, and I ran it on one core of an Intel i7-1260P, with Linux~7.0.
+Each number is the median of three runs.)
 The number of operations is proportional to $2^{27}/K$,
   so we expect the runtime to be $\sim 1/K$.
 It is:
@@ -28,18 +31,7 @@ It is:
   \draw (\x,-0.002) -- node[below] {\x} (\x,+0.002);
 }
 \draw[thick,red] plot[smooth]
-  coordinates
-  { (1,0.078707)
-    (2,0.061865)
-    (4,0.054286)
-    (8,0.054973)
-    (16,0.057106)
-    (32,0.040196)
-    (64,0.020200)
-    (128,0.011338)
-    (256,0.006670)
-    (512,0.003713) };
-%    (1024,0.001500) };
+  coordinates { (1,0.0544) (2,0.0387) (4,0.0369) (8,0.0355) (16,0.0334) (32,0.0258) (64,0.0150) (128,0.0069) (256,0.0042) (512,0.0028) };
 \end{tikzpicture}
 \end{center}
 Except that something funny happens for very small~$K$.
@@ -55,23 +47,16 @@ Let's take a closer look there.
 \draw[very thick,->] (0,-0.003) -- (0,0.09) node[above] {time (ms)};
 \draw[very thick,->] (-5,0) -- (70,0) node[right] {$K$};
 \draw[thick,red] plot[smooth]
-  coordinates
-  { (1,0.078707)
-    (2,0.061865)
-    (4,0.054286)
-    (8,0.054973)
-    (16,0.057106)
-    (32,0.040196)
-    (64,0.020200) };
+  coordinates { (1,0.0544) (2,0.0387) (4,0.0369) (8,0.0355) (16,0.0334) (32,0.0258) (64,0.0150) };
 \end{tikzpicture}
 \end{center}
-The runtime goes down by $20\%$ when $K$ goes up from~$1$~to~$2$,
-  but then it appears to stay constant as $K$ further increases.
+The runtime goes down by almost $30\%$ when $K$ goes up from~$1$~to~$2$,
+  but then it stays almost constant as $K$ further increases.
 Only after $K$ passes the threshold of $16$
   does the runtime begin to decrease again.
 
 Here is a plausible explanation.
-Recall, from the architecture lectures,
+You may know
   that memory is organised in a hierarchy:
   at one end we have fast and small memory (registers),
   at the other end we have slow and big memory (hard drives).
@@ -81,6 +66,48 @@ The key to understanding the behaviour observed above,
     \emph{how many} chunks are transferred between different levels of the hierarchy.
 In other words,
   the runtime of the program from above is dominated by cache faults.
+
+But, why does the runtime go down at all when $K$ goes from $1$ to~$2$?
+The same number of chunks is transferred, so the explanation from above is incomplete.
+To see what is missing, let us make the processor work harder.
+I compiled the same program without optimisations (\.{gcc~-O0}).
+Here are both versions; the new one is in blue.
+\begin{center}
+\begin{tikzpicture}[xscale=1/6,yscale=15]
+\foreach \y in {50,100,150,200} {
+  \draw (-0.5,\y/1000) -- node[left] {\y} (0.5,\y/1000);
+}
+\foreach \x in {2,4,8,16,32,64} {
+  \draw[thin,gray] (\x,-0.004) node[black,below] {\strut\x} -- (\x,+0.2);
+}
+\draw[very thick,->] (0,-0.006) -- (0,0.23) node[above] {time (ms)};
+\draw[very thick,->] (-5,0) -- (70,0) node[right] {$K$};
+\draw[thick,red] plot
+  coordinates { (1,0.0544) (2,0.0387) (4,0.0369) (8,0.0355) (16,0.0334) (32,0.0258) (64,0.0150) };
+\draw[thick,blue] plot
+  coordinates { (1,0.2133) (2,0.1095) (4,0.0610) (8,0.0412) (16,0.0367) (32,0.0297) (64,0.0189) };
+\end{tikzpicture}
+\end{center}
+From $K=16$ onwards, the two versions are close to each other.
+There, it does not matter much how good the code is, because the processor waits for the memory.
+For small~$K$, on the other hand, the blue line behaves as we naively expected in the beginning:
+  the runtime is halved when $K$ is doubled.
+There, the bottleneck is the processor.
+
+So, there are two activities, computing and transferring chunks.
+The processor can do a good part of them in parallel.
+Then, the runtime should be roughly the \emph{maximum} of the two, rather than their sum:
+\[
+  T(K) \approx \max \{\, T_{\rm compute}(K),\; T_{\rm transfer}(K) \,\}
+\]
+For the blue line, $T_{\rm compute}(K)\approx 213/K$~ms, and
+  $T_{\rm transfer}(K)\approx 35$~ms when $K\le16$.
+According to this, the two should meet around $K=6$, which is indeed where the blue line bends.
+For the red line, computing is so fast that it is (almost) never the bottleneck.
+
+The moral is that cache faults matter when there is not much else to do.
+Also, if you want to see their effect, turn on the optimisations;
+  otherwise, you may be measuring how bad the unoptimised code is.
 To understand cache faults,
   let us look in more detail at caches.
 
@@ -229,6 +256,43 @@ The intention of this definition is to free us
 This is good because often actual implementations of the cache are complicated
   and because often we don't even know what the implementation is.
 
+\subsection*{What does the model leave out?}
+
+According to the model, what matters is the number~$Q$ of cache faults.
+Let us put this to a test.
+The program \.{order.c} has an array much bigger than the cache.
+It visits each line-sized chunk of the array once, and it does so in several orders.
+No matter what the order is, each visit is a cache fault, so $Q$~is the same.
+Is the time also the same?
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Order & ns/chunk \\
+\midrule
+increasing addresses & $3.8$ \\
+shuffled, but one page after another & $4.7$ \\
+shuffled & $9.2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+No, it is not.
+Some orders are more than twice as slow as others.
+What did we forget?
+For one thing, there is more than one cache.
+If we jump around the whole array, then almost every visit goes to another page,
+  so we also have faults in the TLB (\cref{ch:02-virtual-memory}).
+Also, processors try to guess which chunks we will need next,
+  and load them before we ask; this is called \df{prefetching}.
+Guessing is easy if we go through memory in order.
+(I did not try to find out how much each of these two contributes.)
+
+Is the model wrong, then?
+It is a simplification, like all models.
+It cannot distinguish a program from another one that has the same number of faults,
+  but is twice as slow.
+It \emph{can} distinguish a program with $n$~faults from one with $n/16$~faults,
+  and this is often the difference that matters.
+
 \section{Associativity and Replacement}
 
 Any real cache, be it implemented in hardware or software,
@@ -244,7 +308,7 @@ Any real cache, be it implemented in hardware or software,
 
 Lookup could work going through each cache line, looking for a certain chunk~$k$.
 That, however, would be inefficient.
-In software, it is almost certainly be slow;
+In software, it would almost certainly be slow;
   in hardware, this full search could be implemented in parallel,
     which would make it faster,
     but at the cost of having to add a lot of complicated circuitry.
@@ -281,7 +345,8 @@ Of course, no real cache is.
 So, do real caches have much more faults than the ideal cache?
 No.
 It turns out that simple and widely used replacement algorithms
-  stay within a constant factor of the theoretical optimum.
+  stay within a constant factor of the theoretical optimum,
+  provided that we give them a somewhat bigger cache.
 To make this statement precise,
   we need to look at a few specific replacement algorithms.
 \begin{itemize}
@@ -291,224 +356,64 @@ To make this statement precise,
   ({\bf f}irst {\bf i}n {\bf f}irst {\bf o}ut)
 \item {\bf LRU}: evict the line that was {\bf l}east {\bf r}ecently {\bf u}sed.
 \end{itemize}
-\begin{figure}
-  \tikzset{a/.style={thick,>=stealth}}
-  \tikzset{g/.style={thin,dotted}}
-  \tikzset{c/.style={fill=red}}
-\noindent
-\rlap{(i)}\hskip5em
-\begin{tikzpicture}[scale=0.5,baseline]
-  \path[c]
-    (6,1) circle (0.1)
-    (2,0) circle (0.1)
-    (4,0) circle (0.1)
-    (4.6,0) circle (0.1)
-  ;
-
-  \draw[a,->] (-1,1) -- node[left,pos=0] {chunk~$2$} (1,1);
-  \draw[a,<-] (6,1) -- (7,1);
-
-  \draw[a,->] (-1,0) -- node[left,pos=0] {chunk~$1$} (0,0);
-  \draw[a,<->] (2,0) -- (3,0);
-  \draw[a,<->] (4,0) -- (5,0);
-
-  \draw[g] (0,1.5) -- (0,-0.5) node[below] {\strut$t_0$};
-  \draw[g] (1,1.5) -- (1,-0.5) node[below] {\strut$t'_2$};
-  \draw[g] (2,1.5) -- (2,-0.5) node[below] {\strut$t_1$};
-  \draw[g] (3,1.5) -- (3,-0.5) node[below] {\strut$t'_1$};
-  \draw[g] (6,1.5) -- (6,-0.5) node[below] {\strut$t_2$};
-\end{tikzpicture}
-\qquad becomes \qquad
-\begin{tikzpicture}[scale=0.5,baseline]
-  \path[c]
-    (6,1) circle (0.1)
-    (2,0) circle (0.1)
-    (4,0) circle (0.1)
-    (4.6,0) circle (0.1)
-  ;
-
-  \draw[a,->] (-1,1) -- (0,1);
-  \draw[a,<-] (6,1) -- (7,1);
-
-  \draw[a,->] (-1,0) -- (1,0);
-  \draw[a,<->] (2,0) -- (3,0);
-  \draw[a,<->] (4,0) -- (5,0);
-
-  \draw[g] (0,1.5) -- (0,-0.5) node[below] {\strut$t_0$};
-  \draw[g] (1,1.5) -- (1,-0.5) node[below] {\strut$t'_2$};
-  \draw[g] (2,1.5) -- (2,-0.5) node[below] {\strut$t_1$};
-  \draw[g] (3,1.5) -- (3,-0.5) node[below] {\strut$t'_1$};
-  \draw[g] (6,1.5) -- (6,-0.5) node[below] {\strut$t_2$};
-\end{tikzpicture}
-
-\bigskip\noindent
-\rlap{(ii)}\hskip5em
-\begin{tikzpicture}[scale=0.5,baseline]
-  \path[c]
-    (6,1) circle (0.1)
-    (1,0) circle (0.1)
-    (2.3,0) circle (0.1)
-    (4,0) circle (0.1)
-  ;
-
-  \draw[a,->] (-1,1) -- node[left,pos=0] {chunk~$2$} (4.7,1);
-  \draw[a,<-] (6,1) -- (7,1);
-
-  \draw[a,->] (-1,0) -- node[left,pos=0] {chunk~$1$} (0,0);
-  \draw[a,<->] (1,0) -- (3,0);
-  \draw[a,<->] (4,0) -- (5,0);
-
-  \draw[g] (0,1.5) -- (0,-0.5) node[below] {\strut$t_0$};
-  \draw[g] (1,1.5) -- (1,-0.5) node[below] {\strut$t_1$};
-  \draw[g] (3,1.5) -- (3,-0.5) node[below] {\strut$t'_1$};
-  \draw[g] (4.7,1.5) -- (4.7,-0.5) node[below] {\strut$t'_2$};
-  \draw[g] (6,1.5) -- (6,-0.5) node[below] {\strut$t_2$};
-\end{tikzpicture}
-\qquad becomes \qquad
-\begin{tikzpicture}[scale=0.5,baseline]
-  \path[c]
-    (6,1) circle (0.1)
-    (1,0) circle (0.1)
-    (2.3,0) circle (0.1)
-    (4,0) circle (0.1)
-  ;
-
-  \draw[a,->] (-1,1) -- node[left,pos=0] {chunk~$2$} (0,1);
-  \draw[a,<-] (6,1) -- (7,1);
-
-  \draw[a,->] (-1,0) -- node[left,pos=0] {chunk~$1$} (3,0);
-%  \draw[a,<->] (1,0) -- (3,0);
-  \draw[a,<->] (4,0) -- (5,0);
-
-  \draw[g] (0,1.5) -- (0,-0.5) node[below] {\strut$t_0$};
-  \draw[g] (1,1.5) -- (1,-0.5) node[below] {\strut$t_1$};
-  \draw[g] (3,1.5) -- (3,-0.5) node[below] {\strut$t'_1$};
-  \draw[g] (4.7,1.5) -- (4.7,-0.5) node[below] {\strut$t'_2$};
-  \draw[g] (6,1.5) -- (6,-0.5) node[below] {\strut$t_2$};
-\end{tikzpicture}
-
-\bigskip\noindent
-\rlap{(iii)}\hskip5em
-\begin{tikzpicture}[scale=0.5,baseline]
-  \path[c]
-    (6,1) circle (0.1)
-    (1,0) circle (0.1)
-    (2,0) circle (0.1)
-    (4,0) circle (0.1)
-  ;
-
-  \draw[a] (-1,1) -- node[left,pos=0] {chunk~$2$} (7,1);
-
-  \draw[a,->] (-1,0) -- node[left,pos=0] {chunk~$1$} (0,0);
-  \draw[a,<->] (1,0) -- (5,0);
-
-  \draw[g] (0,1.5) -- (0,-0.5) node[below] {\strut$t_0$};
-  \draw[g] (1,1.5) -- (1,-0.5) node[below] {\strut$t_1$};
-  \draw[g] (5,1.5) -- (5,-0.5) node[below] {\strut$t'_1$};
-  \draw[g] (6,1.5) -- (6,-0.5) node[below] {\strut$t_2$};
-\end{tikzpicture}
-\qquad becomes \qquad
-\begin{tikzpicture}[scale=0.5,baseline]
-  \path[c]
-    (6,1) circle (0.1)
-    (1,0) circle (0.1)
-    (2,0) circle (0.1)
-    (4,0) circle (0.1)
-  ;
-
-  \draw[a,->] (-1,1) -- node[left,pos=0] {chunk~$2$} (0,1);
-  \draw[a,<-] (6,1) -- (7,1);
-
-  \draw[a,->] (-1,0) -- node[left,pos=0] {chunk~$1$} (5,0);
-
-  \draw[g] (0,1.5) -- (0,-0.5) node[below] {\strut$t_0$};
-  \draw[g] (1,1.5) -- (1,-0.5) node[below] {\strut$t_1$};
-  \draw[g] (5,1.5) -- (5,-0.5) node[below] {\strut$t'_1$};
-  \draw[g] (6,1.5) -- (6,-0.5) node[below] {\strut$t_2$};
-\end{tikzpicture}
-\caption[Illustrations for the proof of \autoref{th:min-is-best}.]{
-  Illustrations for the proof of \autoref{th:min-is-best}.
-  An arrow
-    \tikz[baseline]{\draw[>=stealth,thick,<->] (0em,0.5ex)--(2em,0.5ex);}
-    represents the time there exists a cache line mapped to a certain chunk.
-  Faults occur when a chunk is loaded in memory,
-    so they are represented by the left ends of the arrows
-    \tikz[baseline]{\draw[>=stealth,thick,<-] (0em,0.5ex)--(1em,0.5ex);}.
-  A red circle
-    \tikz[baseline]{\path[fill=red] (0,0.5ex) circle (2pt);}
-    represents an access to a chunk.
-}
-\label{fig:min-is-best}
-\end{figure}
 
 MIN replacement is just as good as the ideal cache.
 \begin{theorem}[{\citep{art-belady1966}}]\label{th:min-is-best}
 The replacement algorithm MIN achieves a minimum number of cache faults.
 \end{theorem}
-\begin{proof}[Proof$\,{}^\ast$]
-Consider a run of the cache that does not correspond to MIN replacement.
-If we follow the eviction decisions taken in the given run,
-  then we find a first point in time where the run evicts a different line
-    than MIN replacement would.
-Let $n$ be the number of cache faults in the given run.
-We will show how to produce another run that agrees with MIN replacement
-  on a strictly longer prefix.
-Moreover, the number of cache faults in the modified run will be $\le n$.
-If we apply our transformation repeatedly,
-  then eventually we obtain a run that agrees with MIN replacement.
-Moreover, the number of cache faults in this run will also be $\le n$.
-We can start this process with any run,
-  including with one that has a minimum number of faults.
-It follows that at least some run that agrees with MIN replacement is optimal.
-It's easy to see that all runs that agree with MIN replacement have the same
-  number of cache faults,
-  and hence all runs that agree with MIN replacement are optimal.
+\begin{proof}
+The plan is to take any run of the cache,
+  and transform it step by step into a run that follows MIN,
+  without ever increasing the number of faults.
+If we start from a run with a minimum number of faults,
+  then it follows that MIN also has a minimum number of faults.
 
-It remains to describe the transformation mentioned above.
-Let $t_0$ be the smallest time where the given run disagrees with MIN replacement.
-Without loss of generality,
-  let $t_0=0$ and let the chunk being accessed be chunk~$0$;
-  moreover, suppose the run evicts (a line mapped to) chunk~$1$,
-  and MIN replacement is consistent with evicting chunk~$2$.
-Let $t_1$ be the time when chunk~$1$ is accessed again,
-  and let $t_2$ be the time when chunk~$2$ is accessed again.
-Let $t'_1$ be the time when the chunk loaded at time~$t_1$ is evicted.
-Let $t'_2$ be the time when chunk~$2$ is first evicted.
-So,
-\begin{align*}
-  t_1 & = \min\{\,t\mid\text{$t>0$ and chunk~$1$ is accessed at time~$t$}\,\} \\
-  t_2 & = \min\{\,t\mid\text{$t>0$ and chunk~$2$ is accessed at time~$t$}\,\} \\
-  t'_1 &= \min\{\,t\mid\text{$t>{\color{red} t_1}$ and chunk~$1$ is evicted at time~$t$}\,\} \\
-  t'_2 &= \min\{\,t\mid\text{$t>{\color{red} 0}$ and chunk~$2$ is evicted at time~$t$}\,\}
-\end{align*}
-We take $\min\emptyset=\infty$.
-Because MIN replacement is consistent with evicting chunk~$2$ at~$t_0$,
-  but not consistent with evicting chunk~$1$ at~$t_0$,
-  we know that $t_1<t_2$.
+Consider a run~$R$ that does not follow MIN\null.
+Look at the first eviction where the two differ:
+  $R$~evicts chunk~$1$, but MIN would evict chunk~$2$,
+  because chunk~$2$ is accessed again later than chunk~$1$, or never.
+We now describe a run~$R'$ which does the same as~$R$ up to this point, but then evicts chunk~$2$.
+It suffices to show that $R'$~can continue in such a way that it has at most as many faults as~$R$.
+(Then we repeat the argument.
+Each time, the run follows MIN for longer, so eventually it follows MIN all the way.)
 
-Instead of evicting chunk~$1$ at~$t_0$, we evict chunk~$2$ at~$t_0$.
-We need to say when chunk~$1$,
-  which is now in memory immediately after~$t_0$,
-is evicted:
-  if $t'_2<t_1$, then we evict it at~$t'_2$;
-  if $t'_2\ge t_1$, then we evict it at~$t'_1$.
-We need to say when chunk~$2$,
-  which is now not in memory immediately after~$t_0$,
-is loaded:
-  at~$t_2$.
+After the eviction, the two caches are almost the same.
+The only difference is that $R$~has chunk~$2$, and in its place $R'$~has some other chunk~$y$.
+In the beginning, $y$~is chunk~$1$.
+We let $R'$ imitate~$R$, and keep the caches almost the same, in this sense,
+  until they become identical.
+What happens when some chunk~$x$ is accessed?
+\begin{enumerate}
+\item
+  If $x$~is in both caches, then nothing changes.
+\item
+  If $x$~is in neither cache, then both runs have a fault.
+  If $R$~evicts chunk~$2$, then $R'$~evicts~$y$, and the caches become identical.
+  Otherwise, $R'$~evicts the same chunk as~$R$.
+\item
+  If $x=y$, then only $R$ has a fault, and it evicts some chunk~$z$.
+  If $z$~is chunk~$2$, then the caches become identical.
+  Otherwise, $R'$~still has~$z$, but $R$~does not; so, $z$~takes the role of~$y$.
+\item
+  If $x$ is chunk~$2$, then only $R'$ has a fault.
+  It evicts~$y$, and the caches become identical.
+\end{enumerate}
+Once the caches are identical, $R'$~does exactly the same as~$R$.
 
-We do not overflow the cache:
-  chunk~$1$ is in a line for some extra time,
-  but only before $\min\{t_1,t'_2\}$ when chunk~$2$ occupied a line in the given run.
-We do not have more faults:
-  The only fault that could be introduced by our transformation is at~$t_2$,
-  and that happens in the case $t_2<t'_2$ in which case a fault disappears at~$t_1$.
-Finally, the transformed run evicts a line only if the original run evicted a line
-  at that time.
-\todo{simplify proof}
+Case~4 is the only one in which $R'$~has a fault but $R$~does not, and it happens at most once.
+When it happens, chunk~$2$ is accessed.
+But, chunk~$1$ was accessed before that.
+At that time, either chunk~$1$ was still in the role of~$y$, and we were in case~3,
+  or its role was already taken by another chunk, which happens only in case~3.
+Either way, case~3 happened before.
+In case~3, $R$~has a fault but $R'$~does not.
+Thus, in total, $R'$~has at most as many faults as~$R$.
+
+One detail remains.
+There may be several runs that follow MIN,
+  because there may be several chunks that are never accessed again.
+Which of these is evicted makes no difference for the number of faults.
 \end{proof}
-\autoref{fig:min-is-best} shows several instances of the transformation described
-  in the proof from above.
 
 MIN replacement may be just as good as the ideal cache,
   but it is also just as un-implementable.
@@ -521,11 +426,78 @@ Let $f$~be the number of cache faults for the MIN replacement algorithm
 Then the number of cache faults for the FIFO (or LRU) replacement algorithm with a $(2Z,L)$~cache
   is~$\le2f$.
 \end{theorem}
-\todo{Add proof.}
-%The proof~[5] is not as easy as that of \autoref{th:min-is-best}.
+
+Before proving it, let us see why we need to double the cache.
+Suppose that both caches have $4$~lines,
+  and that we access chunks $0,1,2,3,4$ in a loop: $0123401234\ldots$
+Both FIFO and LRU always evict exactly the chunk that will be needed next, so \emph{each} access is a fault.
+MIN has only one fault every $4$~accesses.
+In general, with $k$~lines we can make FIFO and LRU $k$~times worse than MIN,
+  and $k$ may be in the thousands.
+A few extra lines make all the difference.
+
+The proof is based on the following observation.
+
+\begin{lemma}\label{lem:reload}
+Consider a FIFO or LRU cache with $k$~lines.
+If chunk~$x$ is loaded twice,
+  then at least $k$ distinct chunks other than~$x$ are accessed between the two loads.
+\end{lemma}
+\begin{proof}
+Chunk~$x$ must be evicted between the two loads, because of an access to some chunk~$y$.
+At that time, the cache is full, so it contains $k-1$~chunks apart from~$x$.
+For FIFO, all of these were loaded after~$x$ was.
+For LRU, all of these were accessed after~$x$ was last accessed.
+Either way, they were accessed after the first load of~$x$.
+Together with~$y$, which was not in the cache, there are $k$ of them.
+\end{proof}
+
+\begin{proof}[Proof of \autoref{th:fifo-lru-almost-optimal}]
+Let $h=Z/L$ be the number of lines that MIN has, and let $k=2h$ be the number of lines that FIFO (or LRU) has.
+All caches start empty.
+Look at the faults of FIFO, and split them in groups of~$k$, starting from the end.
+The first group may have fewer than $k$~faults.
+Each group determines a \emph{phase}:
+  the accesses after the last fault of the previous group, up to and including the last fault of this group.
+We will compare FIFO and MIN phase by phase.
+
+\emph{The first phase.}
+Say that FIFO has $j\le k$ faults.
+They are on $j$~distinct chunks, because FIFO evicts nothing before it loaded $k$~chunks.
+MIN also starts with an empty cache, so it must load all these $j$~chunks.
+Thus, it has at least $j$~faults.
+
+\emph{Any other phase.}
+Now FIFO has exactly $k$~faults.
+Let $p$~be the chunk loaded by the last fault of the previous phase.
+We claim that at least $k$ distinct chunks other than~$p$ are accessed in this phase.
+Consider~$p$ and the $k$~chunks loaded in this phase.
+If these $k+1$~chunks are distinct, then the claim holds.
+Otherwise, some chunk~$x$ occurs twice among them.
+By \autoref{lem:reload}, at least $k$ distinct chunks other than~$x$ are accessed between the two loads of~$x$.
+If $x=p$, then the claim holds.
+If $x\ne p$, then these $k$~chunks may include~$p$, but then we can count $x$ instead, so the claim holds again.
+
+What does MIN do in this phase?
+At the beginning of the phase $p$~is in its cache, since it was just accessed.
+So, there is space for at most $h-1$ of the $k$~chunks from the claim.
+All the others must be loaded, so MIN has at least $k-(h-1)=h+1$ faults.
+FIFO has $2h$~faults, which is less than twice as many.
+
+Adding up all the phases, we get that FIFO has at most $2f$ faults.
+For LRU, the argument is the same, word for word.
+\end{proof}
+
+The proof tells us more than the theorem does.
+There is nothing special about doubling:
+  if MIN has $h$~lines and LRU has $k\ge h$~lines,
+  then LRU has at most $k/(k-h+1)$ times more faults than MIN\null.
+For $k=2h$ this is a bit less than~$2$;
+  for $k=h$ this is~$k$, just as in the example from above.
 
 Informally, \autoref{th:fifo-lru-almost-optimal}
-  says that the FIFO and the LRU replacement algorithms are almost optimal.
+  says that the FIFO and the LRU replacement algorithms are almost optimal,
+  if we are generous with the size of the cache.
 So, let us look at some examples of how FIFO and LRU work.
 
 \subsection*{FIFO and LRU}
@@ -579,7 +551,8 @@ The previous description of FIFO and LRU
 However, this similarity is at a conceptual level ---
   we do not want to actually implement FIFO and LRU using timestamps,
   because it would be too slow.
-\todo{Add simulation of hardware cache, with Java code.}
+You can find simulators for FIFO, LRU, and MIN in \.{Fifo.java}, \.{Lru.java}, and \.{Min.java}.
+(But, first try the exercises that ask you to implement FIFO and LRU efficiently.)
 
 
 \section{LRU and Cache Size}
@@ -605,133 +578,50 @@ Let $f_1$ be the number of faults for a $(Z,L)$~cache,
 Then, $f_1 \ge f_2$.
 \end{theorem}
 
-The idea of the proof is to note that the content of a LRU cache
-  coincides, as a set, with some suffix of the reference string.
-Without loss of generality, we take $L=1$.
-Let $x_1,x_2,x_3,\ldots$ be the reference string,
-  and let $C^Z_k$ be the content of an LRU cache of size~$Z$
-    after processing the first $k$~elements of the reference string.
-We have, for example,
-\begin{align}
-  C^0_k &= \emptyset
-    &&\text{for all $k$}
-\\
-  C^1_k &= \{x_k\}
-    &&\text{for all $k \ge 1$}
-\\
-  C^Z_0 &= \emptyset
-    &&\text{for all $Z$}
-\\
-  C^Z_1 &= \{x_1\}
-    &&\text{for all $Z$}
-\\
-  C^2_2 &=
-  \begin{cases}
-  \{x_1,x_2\} & \text{if $x_1 \ne x_2$} \\
-  \{x_1\} & \text{if $x_1 = x_2$} \\
-  \end{cases}
-\end{align}
-Note the two cases for~$C^2_2$.
-From now on, to avoid having to distinguish such cases explicitly,
-  we make the usual convention that a $\{x_1,\ldots,x_n\}$
-  stands for a set that retains the elements of the sequence $x_1,\ldots,x_n$
-    but without repetitions.
-In particular, if $x_1=x_2$ then $\{x_1,x_2\}=\{x_1\}=\{x_2\}$.
-With these notations,
-  we can formulate our main observation more precisely.
+Is this obvious?
+A bigger cache can hold more, but it also makes different choices.
+We need to rule out that the small cache is lucky, and has some chunk that the big cache already evicted.
+In fact, this could happen for FIFO, as you will see in the exercises.
 
-\begin{lemma}\label{lem:suffix}
-As above,
-  consider an arbitrary reference string $x_1,x_2,\ldots$
-  and let $C^Z_k$ be the content of a $(Z,1)$ LRU cache after processing
-    $k$~memory references.
-Then,
-  there exists a $k\in\{1,2,\ldots,n\}$
-  such that $C^Z_n=\{x_k,x_{k+1},\ldots,x_n\}$.
+The key is to describe the content of an LRU cache without mentioning evictions.
+
+\begin{lemma}\label{lem:lru-content}
+Suppose that $d$~distinct chunks were accessed so far.
+An LRU cache with $k$~lines contains the $\min\{k,d\}$ chunks that were accessed most recently.
 \end{lemma}
-
 \begin{proof}
-The proof is by induction on~$n$.
-If $n=1$, then $C^Z_1=\{x_1\}$.
-\todo{Simplify proof.}
-
-Now, we assume the induction hypothesis
-\begin{align}
-  C^Z_n &= \{x_k,\ldots,x_n\} &&\text{for some $k\in\{1,\ldots,n\}$}
-\end{align}
-and prove
-\begin{align}
-  C^Z_{n+1} &= \{x_{k'},\ldots,x_{n+1}\}
-    &&\text{for some $k'\in\{1,\ldots,n+1\}$}
-\end{align}
-We have two cases: either an eviction is not needed, or it is needed.
-If an eviction is not needed,
-  then $C^Z_{n+1}=C^Z_n \cup \{x_{n+1}\}$ and we can take $k':=k$.
-If an eviction is needed, then we do the following.
-For each $i\in \{k,\ldots,n\}$, let $f(i)$ be the last occurrence of~$x_i$;
-  that is, $f(i):=\max\{\,j\mid x_i=x_j\,\}$.
-Let us give names to the elements of $\{f(k),\ldots,f(n)\}$, in increasing order:
-\begin{align}
-  \{f(k),\ldots,f(n)\} &= \{i_1,\ldots,i_m\}
-  &&\text{with}
-  & i_1 < i_2 < \cdots < i_m
-\end{align}
-(Note that $1 \le m\le Z$.)
-The LRU replacement algorithm stipulates that the evicted element
-  is the one at index~$i_1$.
-Thus, $C^Z_{n+1}$ is $\{x_{i_2},\ldots,x_{i_m},x_{n+1}\}$.
-We aim to show that we can take $k':=i_2$;
-  that is, we aim to show that
-\begin{align}
-  \{x_{i_2},\ldots,x_{i_m},x_{n+1}\}
-  =
-  \{x_{i_2},x_{i_2+1}\,x_{i_2+2},\ldots,x_{n+1}\}
-\end{align}
-Consider an arbitrary $j$ in the interval $\{i_2,i_2+1,\ldots,n\}$.
-We have $x_j\in\{x_{i_2},x_{i_3},\ldots,x_{i_m}\}$:
-  (a)~we know that $f(j)\in\{i_1,\ldots,i_m\}$, and
-  (b)~because $f(i)\ge i$ for all~$i$, it follows that $f(j)\ne i_1$.
+By induction on the number of accesses.
+In the beginning, $d=0$ and the cache is empty.
+Now suppose that the lemma holds, and that chunk~$x$ is accessed.
+Then $x$~becomes the most recently accessed chunk, and the order of the others does not change.
+There are three cases.
+If $x$~is in the cache, then the same chunks remain the most recently accessed ones, and nothing is evicted.
+If $x$~is not in the cache and the cache is not full, then the cache contains all the $d<k$ chunks accessed so far.
+By loading~$x$, it will contain all the $d+1$ chunks.
+If $x$~is not in the cache and the cache is full, then LRU evicts the least recently accessed of the $k$~chunks.
+What remains is~$x$ and the $k-1$ chunks accessed most recently before~$x$.
 \end{proof}
 
-\begin{lemma}\label{lem:lru-monotone}
-As above,
-  consider an arbitrary reference string $x_1,x_2,\ldots$
-  and let $C^Z_k$ be the content of a $(Z,1)$ LRU cache after processing
-    $k$~memory references.
-If $Z_1 \le Z_2$, then $C^{Z_1}_n \subseteq C^{Z_2}_n$ for all~$n$.
-\end{lemma}
-
-\begin{proof}
-If $n=0$ or $Z_1=0$, then $C^{Z_1}_n=\emptyset$, and we are done.
-Otherwise, let $d$ be the number of \emph{distinct} chunks among $x_1,\ldots,x_n$.
-An LRU cache evicts only when it is full, so $|C^Z_n|=\min\{d, Z\}$.
-(It would be tempting to write $\min\{n,Z\}$,
-  but that is wrong when chunks repeat:
-  the reference string $0,0,0$ fills only one line, no matter how big the cache is.)
-Thus, $|C^{Z_1}_n|\le|C^{Z_2}_n|$.
-
-By \autoref{lem:suffix}, both $C^{Z_1}_n$ and $C^{Z_2}_n$ are
-  sets of elements of some suffix of $x_1,\ldots,x_n$.
-Given two suffixes, one is a suffix of the other;
-  so, one of the two sets includes the other.
-Since $C^{Z_1}_n$ is not the bigger one, $C^{Z_1}_n \subseteq C^{Z_2}_n$.
+\begin{proof}[Proof of \autoref{thm:lru-monotone}]
+The $k$ most recently accessed chunks are among the $k+1$ most recently accessed chunks.
+So, by \autoref{lem:lru-content}, at any time, all that is in the small cache is also in the big cache.
+Hence, if an access is a fault for the big cache, then it is also a fault for the small cache.
 \end{proof}
-
-\autoref{thm:lru-monotone} follows immediately from \autoref{lem:lru-monotone}:
-Because $C^{Z_1}_n \subseteq C^{Z_2}_n$,
-  if the small cache doesn't fault then the big cache can't fault.
 
 \section{Exercises}
 
 \begin{enumerate}
 \item
   $\blacktriangleright$
-  Explain the behaviour of the example from the section \emph{Cache Effects}.
+  Look at the plots from the section \emph{Cache Effects}.
+  How many bytes does a cache line have on my computer?
+  And on yours?
+  [Hint: See `\.{getconf -a}'.]
 \item
   \citet{blog-cache-effects} does \emph{not} observe a decrease in runtime
     when $K$ goes from~$1$ to~$2$.
   Does the runtime decrease on your computer or not?
-  [Hint: use the program \.{p3.c} that accompanies these notes.]
+  [Hint: use the program \.{p3.c}, with several optimisation levels.]
   Can you find an explanation for the different behaviours?
 \item
   The ideal cache model evicts lines by copying their content to the chunk they map.
@@ -763,7 +653,10 @@ Because $C^{Z_1}_n \subseteq C^{Z_2}_n$,
 \item
   Implement the LRU replacement algorithm efficiently.
 \item
-  Prove \autoref{th:fifo-lru-almost-optimal}.
+  Belady's MIN needs to know the future.
+  But, the proof of \autoref{th:fifo-lru-almost-optimal} uses very little about MIN\null.
+  What does it use?
+  Does the theorem hold for the Clock algorithm from \cref{sec:page-replacement}?
 \end{enumerate}
 
 
