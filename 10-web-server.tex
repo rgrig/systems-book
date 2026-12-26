@@ -1,0 +1,339 @@
+\chapter{A Small Web Server}\label{ch:web-server}
+
+We looked at memory, files, networks, and processors one at a time.
+Real programs use them all at once.
+In this chapter we build such a program: a web server.
+It has about $250$~lines of~C, and you can find it in \.{code/server/server.c}.
+It is started like this:
+\begin{verbatim}
+./server 8080 www 4 16
+\end{verbatim}
+This means: listen on port~$8080$, serve the files from the directory~\.{www},
+  use $4$~threads, and keep at most $16$~files in a cache.
+If the directory contains a file \.{index.html},
+  then you will see it by typing \.{http://localhost:8080/} in a browser.
+(Only on the same computer.
+The server refuses to talk to others,
+  because I would not trust it with the whole Internet, and neither should you.)
+
+What does a web server do?
+The browser opens a connection, and sends something like this:
+\begin{verbatim}
+GET /index.html HTTP/1.0
+
+\end{verbatim}
+The empty line marks the end of the request.
+The server answers with a few headers, another empty line, and the content of the file:
+\begin{verbatim}
+HTTP/1.0 200 OK
+Content-Length: 3
+
+hi
+\end{verbatim}
+Then it closes the connection.
+That's all.
+The protocol has many other features, which we ignore.
+
+\section{One Client at a Time}
+
+We know how to accept connections (\cref{ch:06-net-use})
+  and how to read files (\cref{ch:04-file-use}), so we could write this loop:
+\begin{ccode}
+while (true) {
+  int connection = accept(listening_socket, NULL, NULL);
+  serve(connection);
+  close(connection);
+}
+\end{ccode}
+The function \.{serve} reads the request, finds the file, and writes the answer.
+It is mostly straightforward, but two details deserve attention.
+
+First, \.{read} may return only a part of the request.
+A connection is a stream of bytes, and does not remember how the sender grouped them.
+So, \.{serve} must call \.{read} repeatedly until it sees the empty line.
+Similarly, \.{write} may write only a part of the answer.
+
+Second, the path in the request comes from a stranger.
+We want `\.{/index.html}' to mean the file \.{index.html} in our directory,
+  so it is tempting to simply skip the slash at the beginning.
+What if the stranger asks for `\.{//etc/passwd}'?
+After we skip one slash, we are left with an absolute path to a file that is not ours to give.
+What about `\.{/../secret}'?
+The server skips \emph{all} the slashes at the beginning,
+  and refuses paths that contain `\.{..}'.
+(Symbolic links are still followed.
+If you put in \.{www} a link to your diary, then the server will publish your diary.)
+
+So, is the loop from above good enough?
+Let us try something nasty: open a connection, and then say nothing.
+The server calls \.{read}, which blocks.
+Meanwhile, nobody else gets an answer.
+In an experiment, I had a client that stayed silent for $3$~seconds,
+  and shortly after it a second client that asked for a small file.
+With one thread, the second client waited for $2.8$~seconds.
+With two threads, it waited for less than $1$~millisecond.
+
+Notice that this has nothing to do with how fast the processor is, or with how many cores there are.
+The processor was idle all this time.
+Here we need threads for the reason that we called \emph{code organisation}
+  in \cref{ch:08-multiprocessing}:
+  \.{serve} can be written as if there was a single client.
+
+\section{A Queue of Connections}
+
+We could create one thread per connection.
+But then, strangers would decide how many threads we have, and each thread needs memory for its stack.
+Instead, we create a fixed number of \df{worker} threads.
+The main thread accepts connections and puts them in a queue.
+Each worker repeatedly gets a connection from the queue and serves it.
+
+The queue is shared, so it needs a mutex.
+But a mutex is not enough: what should a worker do if the queue is empty?
+It must wait until something changes, which is what condition variables are for.
+\begin{ccode}
+int get(void) {
+  pthread_mutex_lock(&queue_mutex);
+  while (queue_count == 0) pthread_cond_wait(&not_empty, &queue_mutex);
+  int connection = queue[queue_start];
+  queue_start = (queue_start + 1) % QUEUE_SIZE;
+  --queue_count;
+  pthread_cond_signal(&not_full);
+  pthread_mutex_unlock(&queue_mutex);
+  return connection;
+}
+\end{ccode}
+Why is there a \.{while} on line~3, rather than an \.{if}?
+After all, somebody signals \.{not\_empty} only after adding a connection to the queue.
+Consider what happens with an~\.{if}:
+\begin{enumerate}
+\item Worker~A finds the queue empty, and waits.
+\item The main thread adds a connection, and signals.
+\item Before A manages to reacquire the mutex, worker~B calls \.{get}.
+  It finds a connection in the queue, and takes it.
+\item Now A gets the mutex, continues after the \.{if}, and takes a connection from an empty queue.
+\end{enumerate}
+The signal says that the condition \emph{was} true, not that it \emph{is} true.
+So, we must check again.
+(In addition, POSIX allows \.{pthread\_cond\_wait} to return for no reason at all.)
+
+The function \.{put} is symmetric:
+\begin{ccode}
+void put(int connection) {
+  pthread_mutex_lock(&queue_mutex);
+  while (queue_count == QUEUE_SIZE) pthread_cond_wait(&not_full, &queue_mutex);
+  queue[(queue_start + queue_count++) % QUEUE_SIZE] = connection;
+  pthread_cond_signal(&not_empty);
+  pthread_mutex_unlock(&queue_mutex);
+}
+\end{ccode}
+If all workers are busy and the queue is full, then the main thread waits.
+New clients are then kept waiting in another queue, the one we asked the kernel for when we called \.{listen}.
+
+\section{A Cache of Files}
+
+Popular files are asked for over and over.
+It seems wasteful to read them each time from the disk, so let us keep some of them in memory.
+We have a small and fast memory, a big and slow one,
+  and we must decide what to keep in the small one.
+We already know how to do that.
+The server uses the Clock algorithm (\cref{sec:page-replacement}),
+  with files instead of pages.
+Here there is no hardware to set the accessed bit, so \.{lookup} does it.
+
+The new difficulty is that the cache is shared by several threads.
+The easy solution is to hold a mutex for as long as we use the cache.
+But, what if the file is not in the cache?
+Then we would hold the mutex while we wait for the disk,
+  and all other workers would wait too, even those whose files \emph{are} in the cache.
+So, we release the mutex while we load the file:
+\begin{ccode}
+struct file * acquire_file(const char * path) {
+  pthread_mutex_lock(&cache_mutex);
+  struct file * f = lookup(path);
+  pthread_mutex_unlock(&cache_mutex);
+  if (f != NULL) return f;
+
+  struct file * loaded = load(path); // slow, so we do not hold the mutex
+  if (loaded == NULL) return NULL;
+
+  pthread_mutex_lock(&cache_mutex);
+  f = lookup(path); // did somebody else load it in the meantime?
+  if (f == NULL) insert(f = loaded); else drop(loaded);
+  pthread_mutex_unlock(&cache_mutex);
+  return f;
+}
+\end{ccode}
+The second \.{lookup} is there for the same reason as the \.{while} from the previous section:
+  between releasing a mutex and acquiring it again, the world may change.
+Two workers may both miss the same file, and both load it.
+The second one to finish notices, and throws away its copy.
+We do some work twice, but only rarely.
+You may recognise this as the \emph{optimistic} strategy from \cref{ch:04-file-use}:
+  we do not prevent the conflict, we detect it.
+
+There is one more trap.
+Suppose that a worker is sending a file to a slow client,
+  and meanwhile another worker evicts that file from the cache.
+If eviction calls \.{free}, then the first worker is now sending garbage.
+So, each file has a counter, \.{users}, which says how many pointers to it exist;
+  the cache counts as a user too.
+The memory is freed by whoever drops the last pointer:
+\begin{ccode}
+// The caller must hold cache_mutex.
+void drop(struct file * f) {
+  if (--f->users > 0) return;
+  free(f->path); free(f->data); free(f);
+}
+\end{ccode}
+This technique is called \df{reference counting},
+  and it is a simple form of garbage collection (\cref{ch:01-dynamic-memory}).
+
+\section{Can It Get Stuck?}
+
+With two mutexes, there is a new way in which things can go wrong.
+Suppose thread~A holds mutex~$1$ and wants mutex~$2$,
+  while thread~B holds mutex~$2$ and wants mutex~$1$.
+Neither will ever continue.
+This is a \df{deadlock}.
+In general, a deadlock on mutexes is a cycle of threads $A_1,A_2,\ldots,A_n$
+  such that each $A_i$ waits for a mutex held by~$A_{i+1}$,
+  and $A_n$ waits for a mutex held by~$A_1$.
+
+There is a simple discipline that prevents such deadlocks.
+
+\begin{theorem}\label{th:lock-order}
+Number the mutexes.
+If each thread only ever asks for a mutex whose number is
+  bigger than the numbers of all the mutexes it already holds,
+  then there is no deadlock on mutexes.
+\end{theorem}
+\begin{proof}
+Suppose there is a cycle $A_1,\ldots,A_n$ as above.
+Let $m_i$ be the number of the mutex that $A_i$ waits for.
+This mutex is held by~$A_{i+1}$, which waits for~$m_{i+1}$.
+By assumption, $m_i < m_{i+1}$.
+Going around the cycle, we get $m_1 < m_2 < \cdots < m_n < m_1$, which is impossible.
+\end{proof}
+
+Our server satisfies the condition for a boring reason:
+  no thread ever holds two mutexes.
+(Check this! Look for what is called between each lock and the corresponding unlock.)
+
+Are we done?
+Not quite.
+The theorem speaks only about mutexes, but our threads also wait for condition variables.
+Could it be that the main thread waits for \.{not\_full}
+  while all the workers wait for \.{not\_empty}?
+For this to last, the queue would have to be both full and empty, and its size is not~$0$.
+But that is a sketch rather than a proof:
+  we would also need to show that no signal gets lost.
+This is left as an exercise.
+
+What the server does \emph{not} guarantee is that each client gets an answer.
+If there are $4$~workers and $4$~silent clients, then we are back to where we started.
+Having more threads made the problem less likely, but did not solve it.
+
+\section{Is It Fast?}
+
+Let us measure.
+The program \.{client.c} starts $8$~threads which ask for the same file, over and over.
+All files were read before, so none of the numbers below involve the hard disk.
+The server and the clients run on the same computer,
+  an Intel i7-1260P with Linux~7.0; both are compiled with \.{gcc~-O2}.
+Each number is the median of three runs, in thousands of requests per second.
+\begin{center}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+  & \multicolumn{4}{c}{file of $1000$~bytes} & \multicolumn{2}{c}{file of $1$~MiB} \\
+  \cmidrule(lr){2-5} \cmidrule(l){6-7}
+Workers & 1 & 2 & 4 & 8 & 1 & 4 \\
+\midrule
+without cache & 82 & 119 & 134 & 148 & 6.1 & 13.2 \\
+with cache & 96 & 141 & 154 & 159 & 9.3 & 17.8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Before you read on: is this what you expected?
+
+I would have hoped for more from the cache.
+For the small file and one worker, it brings only $17\%$.
+We saved an \.{open}, a \.{read} of the file, and a \.{close}.
+But, for each request we still have to accept a connection, read from it, write to it, and close it.
+Those are not affected by the cache, and they take most of the time.
+For the big file, where there is more to copy, the improvement is $54\%$.
+
+Still, why is reading a file so cheap to begin with?
+Aren't hard disks slow?
+They are, but we were not reading from the disk.
+The kernel keeps in memory the content of recently used files, in what is called the \df{page cache}.
+We built a cache on top of a cache.
+Our cache avoids crossing the boundary to the kernel, and avoids one copy;
+  it does not avoid the disk, because the kernel already did that.
+
+And the threads?
+Going from $1$ to~$2$ workers helps, but going from $4$ to~$8$ brings almost nothing.
+So, something other than the number of workers became the bottleneck.
+I did not find out what it is.
+There are several suspects: the main thread, which is the only one that accepts connections;
+  the two mutexes; and the clients, who compete with the server for the same cores.
+
+\section{Looking Down}
+
+Let us end by following one byte.
+The byte sits in a file, which is a few blocks on a disk,
+  found by following directory entries and inodes.
+The kernel reads the block into a frame of the page cache.
+The server calls \.{read}, and the byte is copied into memory that came from \.{malloc},
+  which got it from \.{mmap} or~\.{brk};
+  the page received its frame only when we first touched it.
+A worker, which was given a core by the scheduler, calls \.{write}.
+The kernel puts the byte in an envelope, and that one in another envelope,
+  and some routers, if there are any on the way, look at the outermost ones.
+
+At each step somebody pretends that the world is simpler than it is.
+Most of the time, we should be grateful, and not look.
+But, now you know where to look.
+
+\section{Exercises}
+
+\begin{enumerate}
+\item
+  $\blacktriangleright$
+  In \.{get}, replace \.{while} by~\.{if}.
+  Can you make the server misbehave?
+\item
+  $\blacktriangleright$
+  In \.{insert}, the loop of the Clock algorithm looks at the bits of cache slots, some of which may be empty.
+  Why does it work even if the cache is not yet full?
+\item
+  If a file is modified, then the server may continue to serve the old version.
+  Fix this.
+  How much of the benefit of the cache is left?
+  [Hint: See `\.{man fstat}'.]
+\item
+  Protect the server from silent clients.
+  [Hint: Look for \.{SO\_RCVTIMEO} in `\.{man 7 socket}'.]
+  Then think of a client that is not silent, but sends one byte per second.
+\item
+  Replace the worker threads by one thread that uses \.{select}.
+  Which parts of the server become simpler, and which become more complicated?
+\item
+  Find out why $8$~workers are not much faster than~$4$.
+  [Hint: Start with `\.{man perf}'.]
+\item
+  The cache limits the number of files, but not their total size.
+  Change it so that it limits the total size.
+  What should happen when a file is bigger than the limit?
+\item
+  Suppose that, from some moment on, nobody calls \.{put}.
+  Show that it is not possible that the queue remains nonempty forever
+    while some worker waits in \.{get}.
+  You may assume that a signal wakes up at least one waiting thread, if there is any,
+    and that a thread which waits for a mutex will eventually get it.
+\end{enumerate}
+
+\section{Notes}
+
+A more serious introduction to the protocol is its specification, \emph{RFC1945: HTTP/1.0}.
+
+% vim:spell:spelllang=en_gb:
