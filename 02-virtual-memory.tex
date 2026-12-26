@@ -29,7 +29,7 @@ This isolation is partly implemented in the operating system,
 Now let us focus on the address space of one process.
 On my computer,
   the size of the virtual memory (of each process) is $2^{48}$~bytes,
-  and the size of the physical memory (of the computer) is $2^{39}$~bytes:
+  and the size of the physical memory (of the computer) is at most $2^{39}$~bytes:
 \begin{verbatim}
   rg@rg-2016:notes$ cat /proc/cpuinfo | grep address | head -1
   address sizes	: 39 bits physical, 48 bits virtual
@@ -307,7 +307,7 @@ The basic mechanism from~\eqref{eq:translation}
 The page table entry for one page can contain more than just the frame number.
 It can contain whether that page should or should not be writable;
   it can contain whether that page is dirty
-    (that is, whether it has an identical copy on the hard disk);
+    (that is, whether it was modified since it was last in sync with the hard disk);
   it can contain whether that page contains code.
 
 
@@ -375,7 +375,7 @@ It can contain whether that page should or should not be writable;
   Take a look at the (architecture dependent) code for handling page tables.
   For example, see \.{arch/x86/mm/pgtable.c}.
 \item
-  Look at [4] to see how content-addressable memory is implemented.
+  Look at \citet{survey-cam} to see how content-addressable memory is implemented.
 \end{enumerate}
 
 \section{Notes}

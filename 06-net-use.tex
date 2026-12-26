@@ -45,7 +45,7 @@ Thus, latency is
 \frac{300\,{\rm km}}{125\,{\rm km}/{\rm h}}
   = 2.4\,{\rm h} = 8640\,{\rm s}
 \]
-With a latency on the order of tens of thousands of seconds,
+With a latency on the order of thousands of seconds,
   pigeon-based Internet makes a poor choice for certain applications
   that require interactivity, such as video-chats.
 
@@ -275,18 +275,39 @@ How do computers in different networks communicate?
 The basic idea is that one computer is connected to both networks,
   through two network interfaces.
 If a computer in network~A wants to communicate with a computer in network~B,
-  then it will use the address (in network~A) of the computer~AB.
-It also needs to indicate somehow what is the intended destination in network~B\null.
-One way to do so, is to use a particular port number.
-Then computer~AB has a table with entries of the form:
+  then it writes on the envelope the address of its intended destination,
+  but it hands the envelope to the computer~AB\null.
+There is nothing new here:
+  AB~is a router,
+  and it decides where to send the packet next by looking in its routing table.
+The destination address remains the same along the way.
+(What changes from one hop to the next are the link-layer headers.)
+
+This works if the addresses are unique not only within each of the two networks,
+  but also across them.
+What if they are not?
+This situation is in fact common.
+There are only $2^{32}$~IPv4 addresses, which is fewer than there are people.
+So, most home networks use \df{private addresses},
+  such as those that start with~\.{192.168},
+  and the same private addresses are used in many homes.
+Suppose that network~A is such a home network.
+If a computer in network~B would reply to \.{192.168.0.2},
+  the reply would not reach us, because many computers have that address.
+The solution is for AB to pretend that all packets from network~A are its own:
+  it replaces the source address with its own address (in network~B),
+  and it replaces the source port with some port~$\it foo$ that it does not use yet.
+It also remembers what it did, in a table with entries of the form:
 \begin{center}
-  if a packet comes on port $\it foo$ in network~A,\\
-    then I should send it along to network~B with destination address~$\it bar$
+  if a packet comes on port $\it foo$ from network~B,\\
+    then I should send it along to network~A with destination address and port~$\it bar$
 \end{center}
-The mapping ${\it foo}\mapsto{\it bar}$ is a matter of configuration,
-  by sysadmins.
-Applying such rules to forward packets from one network to another
+Rewriting addresses in this way
   is called \df{NAT} ({\bf n}etwork {\bf a}ddress {\bf t}ranslation).
+Entries are added automatically when a computer in network~A initiates a conversation.
+If we want computers in network~B to be able to initiate conversations,
+  then some sysadmin must add the mapping ${\it foo}\mapsto{\it bar}$ by hand,
+  which is known as \df{port forwarding}.
 
 \smallskip
 

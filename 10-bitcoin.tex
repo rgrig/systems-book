@@ -140,8 +140,9 @@ E\,(pq,e)\,\bigl(D\,(pq,d)\,m\bigr)
 \end{align*}
 We want to show that $m^{ed}\equiv m \pmod{pq}$ for all~$m$.
 By the Chinese Reminder Theorem, we need to show that $m^{ed} \equiv m \pmod{p}$ and $m^{ed} \equiv m \pmod{q}$.
-These are clearly true for $m=0$.
-For $m>0$, Fermat's Little Theorem says that $m^{p-1} \equiv 1 \pmod{p}$.
+Let us start with~$p$.
+If $p$~divides~$m$, then both sides are $0$ modulo~$p$.
+Otherwise, Fermat's Little Theorem says that $m^{p-1} \equiv 1 \pmod{p}$.
 Since $ed-1 \equiv 0 \pmod{(p-1)(q-1)}$, we have that $m^{ed-1}=m^{(p-1)k}$ for some~$k$.
 Thus,
 \begin{align*}
@@ -332,7 +333,7 @@ By the first moment principle, the probability that there exists a block that th
 We want $n\Delta/\delta\le\epsilon$ for some small~$\epsilon$, which means we want $\delta\ge n\Delta/\epsilon$.
 For example, if it takes $\Delta=1\,\rm s$ to broadcast a message in the network, there are $n=10{,}000$ active bitcoin nodes, and we want nodes to spend at most $\epsilon=1\%$ of their time being in the dark about the last ledger block, then producing a block should take, on average
 \begin{align*}
-  10{,}000 \times 1 / 0.001 = 10^6\,{\rm s} \approx 11.6\,{\rm days}
+  10{,}000 \times 1 / 0.01 = 10^6\,{\rm s} \approx 11.6\,{\rm days}
 \end{align*}
 On the other hand, producing \emph{some} block somewhere in the network will take $\delta/n=100\,{\rm s}$ on average.
 Typically one would need to wait until a few blocks are recorder in the ledger to be sure that a transaction in which they received money is indeed there to stay.
@@ -380,7 +381,9 @@ There are several observations to make about these calculations:
 \item
   $\blacktriangleright$
   In~\autoref{sec:bitcoin-hash} we saw two problems, (a)~and~(b).
-  Show that (a)~is at least as hard as~(b).
+  Show that (b)~is at least as hard as~(a), if $x$~is picked at random among the bitstrings of length~$512$.
+  That is, show how to use an efficient solution for~(b) to solve~(a) with high probability.
+  [Hint: The solution for~(b) sees only $h_s(x)$. How likely is it to answer with $x$ itself?]
 
 \item
   $\blacktriangleright$

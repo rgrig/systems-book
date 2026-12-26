@@ -176,12 +176,22 @@ int main() {
   const char * buf = "Hello world!\n";
   int written = 0;
   while (written < 13) {
-    written += write(STDOUT_FILENO, buf + written, 13 - written);
+    ssize_t w = write(STDOUT_FILENO, buf + written, 13 - written);
+    if (w == -1) return 1;
+    written += w;
   }
 }
 \end{ccode}
 Why would \.{write} return before it writes $13$~bytes?
 One possible reason is that the call is interrupted by a signal.
+And why do we check for~$-1$?
+Because that is how \.{write} says that an error occurred.
+If we would simply add~$-1$ to \.{written},
+  then a persistent error, such as a full disk, would make us loop forever.
+(Giving up on any error is a bit drastic.
+  If the signal arrives before any byte is written,
+  then \.{write} returns~$-1$ and sets \.{errno} to \.{EINTR},
+  in which case it makes sense to try again.)
 
 In both the high-level and the low-level interface,
   one interacts with files in three phases:
@@ -203,6 +213,7 @@ We open and close the files as follows:
 \begin{ccode}
   int in_file = open(argv[1], O_RDONLY);
   int out_file = open(argv[2], O_WRONLY|O_CREAT|O_TRUNC, 0664);
+  if (in_file == -1 || out_file == -1) return 2;
   // TO BE FILLED
   close(in_file);
   close(out_file);
@@ -237,9 +248,14 @@ After opening and before closing the files,
   char buffer[buffer_size];
   while (1) {
     ssize_t r = read(in_file, buffer, buffer_size);
+    if (r == -1) return 3;
     if (r == 0) break;
     ssize_t w = 0;
-    while (w < r) w += write(out_file, buffer + w, r - w);
+    while (w < r) {
+      ssize_t k = write(out_file, buffer + w, r - w);
+      if (k == -1) return 4;
+      w += k;
+    }
   }
 \end{ccode}
 You can find the full code in the file \.{copy.c}.
@@ -332,14 +348,15 @@ After the call to \.{select},
   we look at each file descriptor still in \.{all},
   and we process it.
 Normally, we just read from it and count the bytes.
-But, it could also be we reached the end of file,
+But, it could also be we reached the end of file, or that an error occurred,
   in which case we close the file.
 \begin{ccode}
 for (int i = 0; i < n; ++i) if (FD_ISSET(files[i], &all)) {
   ssize_t r = read(files[i], buffer, buffer_size);
-  if (r == 0) { // end of file reached
+  if (r <= 0) { // end of file reached, or error
     close(files[i]);
     files[i] = -1;
+    continue;
   }
   total += r;
   // <Report total>

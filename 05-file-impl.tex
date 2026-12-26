@@ -105,7 +105,7 @@ struct file_system_type {
 };
 \end{ccode}
 You can see the names of the registered file system types by looking
-  at the file \.{/proc/filesystem}.
+  at the file \.{/proc/filesystems}.
 (Incidentally, \.{/proc} is the mount point of a file system of type \.{procfs},
   where the kernel publishes all kinds of useful information.)
 The main characteristic of a file system type, however, is not its name,
@@ -143,7 +143,7 @@ Several data structures related to the physical layout are in
 
 The \.{struct file\_system\_type} for MINIX is declared in \.{fs/minix/inode.c}.
 \begin{ccode}
-static struct file_system_type minix_fs_type {
+static struct file_system_type minix_fs_type = {
   .name = "minix",
   .mount = minix_mount,
   .fs_flags = FS_REQUIRES_DEV,
@@ -178,35 +178,35 @@ struct minix_super_block {
 };
 \end{ccode}
 There are two things to note here.
-First, we were able to call the function \.{sb\_read} to get a buffer for block~$1$:
+First, we were able to call the function \.{sb\_bread} to get a buffer for block~$1$:
   this was possible because of the work done by \.{mount\_bdev}.
 Most of the interaction with the backing store is done through these \.{sb\_*}
   functions, which read/write whole blocks, and cache them in memory, for speed.
 A block is often (but not always) the same size as a page: $4$~KiB.
-Second, \.{struct minix\_super\_node} defines the physical layout of the superblock.
+Second, \.{struct minix\_super\_block} defines the physical layout of the superblock.
 Indeed, the next thing that happens is that the information is copied
-  from \.{struct minix\_super\_node} into the in-memory representation
-  of a MINIX super node.
+  from \.{struct minix\_super\_block} into the in-memory representation
+  of a MINIX superblock.
 \begin{ccode}
   sbi = kzalloc(sizeof(struct minix_sb_info), GFP_KERNEL);
   s->s_fs_info = sbi;
   // ...
   sbi->s_ninodes = ms->s_ninodes;
   sbi->s_nzones = ms->s_nzones;
-  sbi->s_imap_zones = ms->s_imap_zones;
-  sbi->s_zmap_zones = ms->s_zmap_zones;
+  sbi->s_imap_blocks = ms->s_imap_blocks;
+  sbi->s_zmap_blocks = ms->s_zmap_blocks;
   // ...
 \end{ccode}
-The next thing being done is that $\.{s\_imap\_zones}+\.{s\_zmap\_zones}$ blocks
+The next thing being done is that $\.{s\_imap\_blocks}+\.{s\_zmap\_blocks}$ blocks
   are loaded in memory.
 \begin{ccode}
   block = 2;
-  for (i = 0; i < sbi->s_imap_zones; i++, block++) sbi->s_imap[i] = sb_bread(s, block);
-  for (i = 0; i < sbi->s_zmap_zones; i++, block++) sbi->s_zmap[i] = sb_bread(s, block);
+  for (i = 0; i < sbi->s_imap_blocks; i++, block++) sbi->s_imap[i] = sb_bread(s, block);
+  for (i = 0; i < sbi->s_zmap_blocks; i++, block++) sbi->s_zmap[i] = sb_bread(s, block);
 \end{ccode}
 Finally, the root inode is read.
 \begin{ccode}
-  root_inode = minix_iget(s, MINIX_ROOT_NODE); // MINIX_ROOT_NODE is 1
+  root_inode = minix_iget(s, MINIX_ROOT_INO); // MINIX_ROOT_INO is 1
   s->s_root = d_make_root(root_inode);
 \end{ccode}
 The function \.{d\_make\_root} returns a \.{dentry},
@@ -223,7 +223,7 @@ minix_V2_raw_inode(struct super_block * sb, ino_t ino, struct buffer_head ** bh)
   int minix2_inodes_per_block = sb->s_blocksize / sizeof(struct minix2_inode);
   // ...
   ino--;
-  int block = 2 + sbi->s_imap_blocks + sbi->s_zmap->blocks
+  int block = 2 + sbi->s_imap_blocks + sbi->s_zmap_blocks
     + ino / minix2_inodes_per_block;
   *bh = sb_bread(sb, block);
   // ...

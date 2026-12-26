@@ -61,8 +61,8 @@ The time units are arbitrary:
 Let's look at the label $(D,1)$, which is under time~$3$.
 It says that D requires one unit of time.
 Indeed, in schedule~1, thread~D runs on core~1 in the time interval $(4,5)$;
-  in schedule~1, it runs on core~1 in the time interval $(4,5)$;
-  and in schedule~2, it runs on core~2 in the time interval $(3,4)$.
+  in schedule~2, it runs on core~1 in the time interval $(4,5)$;
+  and in schedule~3, it runs on core~2 in the time interval $(3,4)$.
 Notice that all intervals are after time~$3$ when the request arrived.
 
 \subsection{Properties of Schedules}
@@ -101,9 +101,9 @@ E & 6 & 1 & 7 & 7 & 7 & 1 & 1 & 1 & 0 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \end{center}
-We see that schedule~3 has the smallest total response time
+We see that schedules 1~and~3 have the smallest total response time
   and the smallest total delay.
-So, schedule~3 is the best with respect to response times.
+So, schedules 1~and~3 are tied for the best with respect to response times.
 
 Another way to evaluate schedules is to look at core utilisation.
 The \df{utilisation} of a core
@@ -212,7 +212,7 @@ A round robin scheduler is similar to a FIFO scheduler.
 The main difference is that threads do not run to completion.
 Instead they run for just one time step, and then are moved back in the queue.
 
-The accompanying \.{RoundRobingScheduler.java} contains a simulator.
+The accompanying \.{RoundRobinScheduler.java} contains a simulator.
 Let us look at its most important parts.
 The simulator reads in a list of requests like the following:
 \begin{verbatim}
@@ -300,7 +300,7 @@ If we run \.{RoundRobinScheduler} on the example input from above, we get
 \end{verbatim}
 The first line says that at time~1 ({\tt @1})
   thread~A runs on core~1 ({\tt A:1}) and
-  thread~B runs on core~2 ({\tt B:1}).
+  thread~B runs on core~2 ({\tt B:2}).
 We can see that thread~A finished at time~$5$, with a delay of~$1$.
 The total delay of this schedule is $1+1+1+0+0=3$.
 
@@ -415,7 +415,7 @@ What causes this error?
 The computation done by CFS --- simply adding the inverse of the speed ---
   does not take into account the creation of thread~D at time~$3$.
 That creation slows down thread~A in the ideal schedule,
-  from speed~$2/3$ to speed~$1/3$.
+  from speed~$2/3$ to speed~$1/2$.
 But, CFS adds $3/2$ to the virtual time,
   as if the second time step of A is all spent at speed~$2/3$.
 CFS \emph{could} do an exact computation in this case,

@@ -267,7 +267,7 @@ Here,
 \item $d(x,y)$~is the distance from~$x$ to~$y$,
 \item $c(x,y)$~is the cost of the direct link from~$x$ to~$y$, and
 \item $N(x)$~is the neighbourhood of~$x$;
-  that is, $N(x) \defeq \{\,y\mid c(x,y)<\infty \,\}$.
+  that is, $N(x) \defeq \{\,y\mid \text{$y\ne x$ and $c(x,y)<\infty$} \,\}$.
 \end{itemize}
 In words,
   the distance form a source~$s$ to a target~$t$ corresponds
@@ -280,7 +280,15 @@ We assume that initially we know the costs $c(x,y)$
   c(x,y) &= \infty &&\text{if there is no direct link from~$x$ to~$y$}
 \\
   c(x,x) &= 0 &&\text{for all $x$}
+\\
+  c(x,y) &> 0 &&\text{for all $x \ne y$}
 \end{align}
+Note that $x$~is \emph{not} its own neighbour.
+This may look like pedantry, but it isn't.
+If we would allow $n=s$ in~\eqref{eq:dist},
+  then one of the candidates for $d(s,t)$ would be $c(s,s)+d(s,t)=d(s,t)$;
+  so, \eqref{eq:dist} would also hold if all distances were~$0$,
+  and it would tell us nothing.
 The distances $d(x,y)$, however, are unknown.
 Imagine, for now, that we have a big 2-dimensional matrix~$D$,
   and we'll set things up such that
@@ -290,7 +298,7 @@ Imagine, for now, that we have a big 2-dimensional matrix~$D$,
   \label{eq:dub-1}
 \intertext{and}
   D[x][z] &\ge \min_{y\in N(x)} \bigl(c(x,y) + D[y][z]\bigr)
-  &&\text{for all $x$~and~$z$}
+  &&\text{for all $x \ne z$}
   \label{eq:dub-2}
 \end{align}
 Think of costs~$c$ and distances~$d$ as immutable --- they don't change.
@@ -331,7 +339,7 @@ D[s][t]
     &&\text{by \eqref{eq:dub-2}}
 \\
   &\ge \min_{n\in N(s)} \bigl(c(s,n)+d(n,t)\bigr)
-    &&\text{by \eqref{eq:dub-1}, with $x\ne s$}
+    &&\text{by \eqref{eq:dub-1}, with $x\ne s$ because $s\notin N(s)$}
 \\
   &= d(s,t)
     &&\text{by \eqref{eq:dist}}
@@ -345,8 +353,23 @@ When a relaxation is not possible any more, it means that
   &&\text{for all $s,n,t$}
 \end{align}
 From this and \eqref{eq:dub-2},
-  it follows that $D$ satisfies~\eqref{eq:dist},
-  which is essentially our definition of what a distance is.
+  it follows that $D$ satisfies~\eqref{eq:dist}.
+(For $s=t$, note that $D[s][s]$ starts at~$0$ and is never relaxed,
+  because costs are not negative.)
+
+Are we done?
+Not quite: we know that the distances~$d$ satisfy~\eqref{eq:dist},
+  and that $D$~satisfies~\eqref{eq:dist},
+  but could it be that \eqref{eq:dist} has several solutions?
+No, and here is why.
+We already know that $D[s][t]\ge d(s,t)$, so it remains to show $D[s][t]\le d(s,t)$.
+If there is no path from $s$ to~$t$, then $d(s,t)=\infty$ and there is nothing to show.
+Otherwise, take a shortest path $s=x_0,x_1,\ldots,x_k=t$.
+Because no relaxation is possible, $D[x_i][t] \le c(x_i,x_{i+1}) + D[x_{i+1}][t]$ for each~$i$.
+Chaining these inequalities, and using $D[t][t]=0$, we get
+\begin{align*}
+  D[s][t] \le c(x_0,x_1) + c(x_1,x_2) + \cdots + c(x_{k-1},x_k) = d(s,t)
+\end{align*}
 
 There exist several algorithms, such as Dijkstra and Bellman--Ford,
   which differ in the order they perform relaxations.

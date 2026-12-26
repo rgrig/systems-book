@@ -702,10 +702,19 @@ If $Z_1 \le Z_2$, then $C^{Z_1}_n \subseteq C^{Z_2}_n$ for all~$n$.
 \end{lemma}
 
 \begin{proof}
-Observe that $|C^Z_n|=\min\{n, Z\}$, and so $|C^{Z_1}_n|\le|C^{Z_2}_n|$.
-From this observation and from \autoref{lem:suffix},
-  the result follows.
-\todo{More details?}
+If $n=0$ or $Z_1=0$, then $C^{Z_1}_n=\emptyset$, and we are done.
+Otherwise, let $d$ be the number of \emph{distinct} chunks among $x_1,\ldots,x_n$.
+An LRU cache evicts only when it is full, so $|C^Z_n|=\min\{d, Z\}$.
+(It would be tempting to write $\min\{n,Z\}$,
+  but that is wrong when chunks repeat:
+  the reference string $0,0,0$ fills only one line, no matter how big the cache is.)
+Thus, $|C^{Z_1}_n|\le|C^{Z_2}_n|$.
+
+By \autoref{lem:suffix}, both $C^{Z_1}_n$ and $C^{Z_2}_n$ are
+  sets of elements of some suffix of $x_1,\ldots,x_n$.
+Given two suffixes, one is a suffix of the other;
+  so, one of the two sets includes the other.
+Since $C^{Z_1}_n$ is not the bigger one, $C^{Z_1}_n \subseteq C^{Z_2}_n$.
 \end{proof}
 
 \autoref{thm:lru-monotone} follows immediately from \autoref{lem:lru-monotone}:

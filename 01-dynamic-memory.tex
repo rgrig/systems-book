@@ -124,7 +124,7 @@ $\.{malloc}(3)$ & $6$ & \T{\mem9\use03\use56\use69} & $3$ & $2$ & $0.33$\\
 $\.{malloc}(1)$ & $3$ & \T{\mem9\use03\use34\use56\use69} & $2$ & $1$ & $0.50$\\
 $\.{free}(3)$ & & \T{\mem9\use03\use56\use69} & $3$ & $2$ & $0.33$\\
 $\.{free}(5)$ & & \T{\mem9\use03\use69} & $4$ & $3$ & $0.25$\\
-$\.{free}(0)$ & & \T{\mem9\use69} & $7$ & $6$ & $0.17$\\
+$\.{free}(0)$ & & \T{\mem9\use69} & $7$ & $6$ & $0.14$\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -212,7 +212,7 @@ In the table above, internal fragmentation is computed as follows:
   \frac{\text{allocated memory}}{\text{requested memory}} - 1
 \]
 
-When $\.{free}(7)$~is called, two gluing operations take place:
+When $\.{free}(6)$~is called, two gluing operations take place:
   first, the block $[6]$ is glued with its buddy $[7]$ to form the block $[6,7]$;
   second, the block $[4,5]$ is glued with its buddy $[6,7]$
     to form the block $[4,5,6,7]$.
@@ -541,7 +541,7 @@ You are lucky to have him in Canterbury --
 
 \section{Notes}
 
-\citet{taocp} Volume~2, Section~2.5 covers some theory behind memory allocation.
+\citet{taocp} Volume~1, Section~2.5 covers some theory behind memory allocation.
 \citet{survey-malloc} survey the state-of-the art in the 90s, making the case that theory tends to be useless in this area and one needs empirical studies.
 Finally, \citet{singularity} present an operating system that does garbage collection.
 

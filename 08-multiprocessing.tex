@@ -140,9 +140,11 @@ There are many communication mechanisms:
   signals, pipes, named pipes, POSIX message queues, socket pairs;
   and also regular files, including memory mapped ones.
 We saw above an example of communication via signals:
-The default action on receiving the \.{SIGKILL} signal is to terminate the process,
-  but a process could also register a handler that does something else.
-And, of course, there are other signals that could be sent.
+The default action on receiving the \.{SIGKILL} signal is to terminate the process.
+In fact, for \.{SIGKILL} this is the \emph{only} possible action.
+There are other signals that could be sent, such as \.{SIGTERM},
+  for which the default action is also to terminate the process,
+  but the process could register a handler that does something else.
 
 Now let us look at another communication mechanism: POSIX message queues.
 This is an asynchronous communication mechanism:
@@ -189,7 +191,7 @@ But, on the negative side, forking a process is a fairly expensive operation,
   because the whole state of the process needs to be cloned.
 Linux does the cloning in a lazy fashion, so the price is not paid upfront.
 Threads are not nicely isolated from one another: they share the same state.
-But, on the positive side, creating a process is a fairly cheap operation.
+But, on the positive side, creating a thread is a fairly cheap operation.
 The difference in speed between processes and threads applies not only to creation:
   communication also tends to be more expensive between processes
   than it is between threads.
@@ -237,13 +239,13 @@ The most important one is that
   \.{fork} clones the virtual memory space, but \.{pthread\_create} does not.
 Now, after joining all the threads, let us print the value of the \.{counter}.
 \begin{ccode}
-printf("%d", threads_count);
+printf("%d", counter);
 \end{ccode}
 If the \.{counter} starts at~$0$,
-  then we expect the printed value to be \.{threads\_count},
+  then we expect the printed value to be \.{thread\_count},
   because each thread increments the \.{counter} once.
 Alas, it turns out that
-  \.{counter} is \emph{sometimes} a bit smaller than \.{threads\_count}.
+  \.{counter} is \emph{sometimes} a bit smaller than \.{thread\_count}.
 What is going on?
 The issue is that the increment operation is not atomic.
 It involves fetching data from memory to a register in the processor,
