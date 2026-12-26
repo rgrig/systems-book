@@ -1,0 +1,14 @@
+# For Radu
+
+- [ ] Look at *Operating Systems: Three Easy Pieces*
+      (<https://pages.cs.wisc.edu/~remzi/OSTEP/>) and decide whether you like it.
+      `preface.tex` says, in your voice, that it is one of the very good books. If you
+      disagree, change that sentence before the book goes public.
+- [ ] Review the draft of the last chapter, `10-web-server.tex`, and its program,
+      `code/server/server.c`. Things to check in particular:
+  - the voice, especially "I would not trust it with the whole Internet", "I would have
+    hoped for more from the cache", "I did not find out what it is", and the closing
+    section, *Looking Down*;
+  - the measurements, which were run on your computer but not by you.
+- [ ] Review the new sections of `02-virtual-memory.tex`: *A Page Fault, Step by Step*
+      and *Page Replacement*. The measurements there have the same status.

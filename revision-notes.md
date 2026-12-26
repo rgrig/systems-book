@@ -11,7 +11,8 @@ Started 2026-12-26, from a read-through of all eleven chapters at commit `ee5bde
 - **Reader.** Can already program, is comfortable with a short proof, and has never
   looked below the standard library. See `preface.tex`.
 - **Bitcoin is cut.** The chapter is in the git history, up to commit `3539734`.
-- **Title.** Open to change; not chosen yet.
+- **Title.** *Below the Standard Library: A short book on operating systems, with proofs
+  and measurements*. Two web searches on 2026-12-26 found no book with this title.
 - **Voice.** Radu's voice stays. Revisions change what is wrong, missing, or dated;
   they do not smooth out the prose.
 
@@ -26,7 +27,7 @@ Started 2026-12-26, from a read-through of all eleven chapters at commit `ee5bde
 
 ## Main issues
 
-1. **Identity.** The title, *Operating Systems Concepts*, is very close to
+1. **Identity** (settled, see above). The old title, *Operating Systems Concepts*, was close to
    Silberschatz's *Operating System Concepts*, and it does not describe the content,
    which includes GFS, routing, and Bitcoin. The README ("a tour through concepts
    necessary to understand how modern computer systems are built") is closer.
@@ -36,16 +37,14 @@ Started 2026-12-26, from a read-through of all eleven chapters at commit `ee5bde
    versus pessimistic concurrency (GFS append, mutexes).
 3. **Gaps in the core material.**
    - Kernel entry: system calls, interrupts, the timer that makes pre-emption possible.
-   - Virtual memory: a page fault followed step by step; page replacement, which would
-     connect to the caching chapter.
    - Files: how an inode finds its data blocks; crash consistency.
    - Concurrency: deadlock; condition variables with the `while (!condition)` loop.
    - Networks: how TCP achieves reliability; congestion control.
 4. **Uneven level.** The reader is told what a `.h` file is, then meets an exchange
    argument for the optimality of MIN. State the prerequisites, and mark optional
    parts consistently.
-5. **The book needs an ending.** Bitcoin was a weak one, and is now cut. A small web
-   server or key-value store would combine threads, sockets, files, and caches.
+5. **The book needs an ending.** Bitcoin was a weak one, and is now cut. The new last
+   chapter, on a small web server, is a draft that Radu has not reviewed.
 
 ## Errors fixed on 2026-12-26
 
@@ -109,6 +108,6 @@ Smaller ones, found along the way:
 
 1. ~~Fix the errors.~~
 2. ~~Bring the code into the repository, so that measurements can be repeated.~~
-3. Agree on the preface (drafted in `preface.tex`) and on a title.
-4. Fill the virtual memory and concurrency gaps.
-5. Revise the other chapters to follow the caching pattern.
+3. ~~Agree on the preface and on a title.~~
+4. ~~Fill the virtual memory gap~~, then the concurrency gap.
+5. Revise the other chapters to follow the caching pattern. Details in `todo.md`.
