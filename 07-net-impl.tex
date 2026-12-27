@@ -27,7 +27,7 @@ By convention,
   IPv4 is split into 4~groups which are written in decimal,
   and IPv6 is written in hexadecimal using some more complicated convention.
 We could check what is the RTT (round-trip time) using \.{ping},
-  as we did in the previous lecture.
+  as we did in the previous chapter.
 Instead, let us extract more information using \.{traceroute}.
 {\footnotesize
 \begin{verbatim}
@@ -371,6 +371,28 @@ Chaining these inequalities, and using $D[t][t]=0$, we get
   D[s][t] \le c(x_0,x_1) + c(x_1,x_2) + \cdots + c(x_{k-1},x_k) = d(s,t)
 \end{align*}
 
+One question remains: could it be that we keep relaxing for ever?
+
+\begin{theorem}\label{th:relaxation-terminates}
+No matter in which order we do relaxations, after finitely many of them none is possible.
+\end{theorem}
+\begin{proof}
+At any time, if $D[s][t]$ is finite, then it is the cost of some walk from $s$ to~$t$.
+(A walk is like a path, but it may visit a node several times.)
+This is true in the beginning, for $D[s][s]=0$.
+And relaxation maintains it:
+  if $D[n][t]$ is the cost of a walk from~$n$ to~$t$,
+  then $c(s,n)+D[n][t]$ is the cost of the walk that first goes from $s$ to~$n$.
+
+Now fix $s$ and~$t$, and let $C$ be the first finite value of $D[s][t]$, if there is one.
+After that, each relaxation of $D[s][t]$ makes it smaller, but it remains the cost of some walk.
+How many walks have cost at most~$C$?
+All links have positive costs;
+  if the cheapest costs~$c_{\min}$, then such a walk has at most $C/c_{\min}$ links.
+There are finitely many walks with so few links.
+Hence, $D[s][t]$ changes only finitely many times.
+\end{proof}
+
 There exist several algorithms, such as Dijkstra and Bellman--Ford,
   which differ in the order they perform relaxations.
 We won't care much about the order,
@@ -399,7 +421,8 @@ Before, we have not considered changes of the cost~$c$,
   so we are now looking at a new phenomenon.
 When $c(x,y)$ changes, we assume that $x$~notices it somehow.
 When that happens, it runs the update $D[x][y] \asgn c(x,y)$,
-  with the \emph{new} cost~$c(x,y)$.
+  with the \emph{new} cost~$c(x,y)$,
+  provided that this makes $D[x][y]$ smaller.
 Another rule is that each node informs its neighbours whenever it updates
   an entry of~$D$.
 If $x$~updates $D[x][y]$,
@@ -407,7 +430,7 @@ If $x$~updates $D[x][y]$,
   telling it what is the new value of $D[x][y]$.
 In summary, each node~$x$ follows two simple rules:
 \begin{itemize}
-\item if $c(x,y)$ changes, then update $D[x][y] \asgn c(x,y)$, and
+\item if $c(x,y)$ changes and $c(x,y)<D[x][y]$, then update $D[x][y] \asgn c(x,y)$, and
 \item if $D[x][y]$ changes, then inform all neighbours of the change.
 \end{itemize}
 Of course, when a node~$z$ finds out that $D[x][y]$ changed,
@@ -440,8 +463,12 @@ Formally,
 
 \begin{figure}
 \begin{alg}
-\^  on a change of $c(x,y)$
-\0 $D[x][y] \asgn c(x,y)$
+\^  on a change of $c(x,y)$ from $\alpha$ to $\beta$
+\0  for each $z$ such that $N[x][z]=y$
+\1    $D[x][z] \asgn D[x][z] - \alpha + \beta$
+\0  if $D[x][y] > \beta$
+\1    $D[x][y] \asgn \beta$
+\1    $N[x][y] \asgn y$
 \end{alg}
 \smallskip
 \begin{alg}
@@ -461,7 +488,7 @@ Formally,
 \end{alg}
 \smallskip
 \begin{alg}
-\^  every once in a while, for random $x,y,z$
+\^  every once in a while, for random $x$, $y\in N(x)$, and $z$
 \0  send $x \to y : (z, D[x][z])$
 \end{alg}
 \caption{
@@ -470,6 +497,7 @@ Formally,
     which says that $y$~knows how to reach~$z$ with a cost of~$\alpha$.
   The best guess for the distance from~$x$ to~$y$ is stored in $D[x][y]$;
     and the corresponding next hop is stored in $N[x][y]$.
+  If $D[x][z]$ is~$\infty$, then it remains so when we add or subtract costs.
   Note that $D[x]$~and~$N[x]$ are stored by node~$x$,
     so they can only be read/written by node~$x$.
 }
@@ -478,8 +506,9 @@ Formally,
 
 \autoref{fig:distributed-routing} shows one naive attempt to re-establish correctness.
 The main difference from the algorithm sketched above
-  is that $D[x][z]$~\emph{may} increase on line~3 of handling a message,
-  but only if the message comes from the next hop $N[x][z]$.
+  is that $D[x][z]$~\emph{may} increase.
+This happens when the link to the next hop $N[x][z]$ becomes worse,
+  and also on line~3 of handling a message, but only if the message comes from the next hop.
 The other difference is that distances $D[x][y]$ are broadcast regularly,
   even if they have not changed.
 The intention is that the following will eventually hold, once the cost stabilizes:
@@ -487,11 +516,58 @@ The intention is that the following will eventually hold, once the cost stabiliz
   D[x][y] &= c\bigl(x,N[x][y]\bigr) + D\bigl[N[x][y]\bigr][y]
     &&\text{for $x\ne y$}
 \end{align}
-Indeed, suppose that the above does not hold for some $x\ne y$.
-\todo{check this a bit more carefully}
-Then, eventually, there will be a message $N[x][y] \to x : (y,D[N[x][y]][y])$,
-  which will fix the problem.
-This argument, however, does not suggest a rapid convergence.
+Is this true? And, if so, how long does it take?
+
+To answer, let us simplify.
+Fix the target~$t$.
+Suppose that the nodes work in rounds:
+  in each round, each node $x\ne t$ looks at what its neighbours knew at the end of the previous round,
+  and does
+\begin{align}
+  D[x][t] \asgn \min_{n\in N(x)} \bigl( c(x,n) + D[n][t] \bigr)
+  \label{eq:round}
+\end{align}
+The costs changed at some point in the past, and do not change anymore.
+Because of what happened in the past, the initial values of~$D[x][t]$ may be complete nonsense.
+All we know is that they are not negative, and that $D[t][t]=0$.
+
+\begin{theorem}\label{th:rounds}
+Let $m$ be the number of nodes, and let $c_{\min}$ be the cost of the cheapest link.
+After $k$~rounds,
+\begin{enumerate}
+\item[(a)] if $k\ge m-1$ and $k\cdot c_{\min} \ge d(x,t)$, then $D[x][t]=d(x,t)$; and
+\item[(b)] if there is no path from $x$ to~$t$, then $D[x][t]\ge k\cdot c_{\min}$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Unfold \eqref{eq:round} $k$~times.
+We see that $D[x][t]$ is a minimum over walks that start at~$x$, and there are two kinds of them.
+Some reach~$t$ after at most $k$~links, and they contribute their cost.
+The others have exactly $k$~links and end in some node~$u$ without having reached~$t$;
+  they contribute their cost plus the initial value of~$D[u][t]$.
+
+Walks of the second kind contribute at least $k\cdot c_{\min}$, because initial values aren't negative.
+If there is no path from $x$ to~$t$, then there are no walks of the first kind, and we get~(b).
+
+For~(a), suppose there is a path.
+A shortest path does not visit a node twice, so it has at most $m-1\le k$ links.
+Thus, the best walk of the first kind contributes exactly $d(x,t)$.
+Walks of the second kind contribute at least $k\cdot c_{\min}\ge d(x,t)$, so they do not matter.
+\end{proof}
+
+So, the wrong information from the past does go away, but it does so by growing, step by step.
+This can be painfully slow.
+For example, consider three nodes A, B, C, such that the links A--B and B--C have cost~$1$,
+  and the link A--C has cost~$1000$.
+What happens if the link B--C fails?
+Node~B asks A, which says `I can reach C with cost~$2$'.
+But, A does not say that its path goes through~B!
+So B believes that its distance is~$3$.
+Then A finds out that B's distance grew, and believes that its own distance is~$4$.
+And so on, until they reach~$1000$, and finally discover the direct link.
+If the direct link does not exist, then part~(b) applies, and they go on for ever.
+This is known as \df{counting to infinity}.
+(An old protocol, called RIP, solves the problem by decree: for it, infinity is~$16$.)
 
 \medskip
 
@@ -540,6 +616,9 @@ When a message $(x,k,L)$ is received,
 If so, then nothing is done.
 Otherwise, the row for~$x$ is updated,
   and the message is forwarded to all neighbours.
+So, each node forwards each broadcast only once.
+Also, the news travels as fast as it possibly can,
+  because nobody needs to compute anything before forwarding.
 
 Finally, each node uses the data structure~\eqref{eq:graph-rep}
   to run its own (non-distributed) shortest path alorithm.
@@ -554,6 +633,168 @@ Also,
   note that storing all of~\eqref{eq:graph-rep} for the whole of Internet
     is problematic,
   which is why inter-domain protocols such as BGP are not fully automatic.
+
+How do the two approaches compare?
+The program \.{routing.py} simulates both.
+A link fails, and we count the rounds until everybody knows what is needed to compute correct distances.
+In the example with three nodes, the distributed algorithm needs $999$~rounds, and broadcasting needs~$2$.
+This example was, of course, chosen to look bad.
+For $200$~random networks, with $20$~nodes each, in which the failure of a link leaves a detour, I got the following:
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+& Median & Maximum \\
+\midrule
+distributed algorithm & $5$ rounds & $19$ rounds \\
+broadcasting & $4$ rounds & $6$ rounds \\
+\bottomrule
+\end{tabular}
+\end{center}
+Typically, the difference is small.
+It's the bad cases that make the difference.
+
+What did we simplify?
+Real networks do not work in rounds.
+Also, OSPF splits big domains into \emph{areas}, so that a node needs a detailed map only for its own area;
+  and, in an office with many computers on the same network, one router speaks for all,
+  so that not everybody needs to talk to everybody.
+
+
+\section{TCP: Reliability out of Unreliable Parts}\label{sec:tcp}
+
+The network layer makes no promises.
+A packet may be lost, it may arrive twice, and it may arrive after another packet that was sent later.
+But, in \cref{ch:06-net-use} we said that TCP delivers all data, in order.
+How is this possible?
+
+Let us solve a simpler problem first.
+A sender has messages $m_0,m_1,m_2,\ldots$ and wants to pass them to a receiver.
+The first idea is to repeat:
+  send~$m_0$ again and again, until the receiver sends back an \df{acknowledgement};
+  then do the same for~$m_1$, and so on.
+This is not enough.
+If an acknowledgement is lost, then the receiver gets the same message again,
+  and it can't tell whether this is a repetition,
+  or a new message that just happens to have the same content.
+So, we number the messages.
+\begin{itemize}
+\item
+  The \emph{sender} has a counter~$k$, initially~$0$.
+  It sends $(k,m_k)$ again and again, until it receives the acknowledgement~$k$.
+  Then it increments~$k$.
+  Other acknowledgements are ignored.
+\item
+  The \emph{receiver} has a counter~$r$, initially~$0$.
+  When it receives $(j,m)$ with $j=r$, it delivers~$m$ to the application, and increments~$r$.
+  When it receives $(j,m)$ with $j\ne r$, it does not deliver anything.
+  In both cases, it sends the acknowledgement~$j$.
+\end{itemize}
+This protocol is called \df{stop-and-wait}.
+
+\begin{theorem}\label{th:stop-and-wait}
+Suppose that the network may lose, duplicate, delay, and reorder packets,
+  but it does not invent or modify them.
+Then, at any time, the messages delivered so far are $m_0,m_1,\ldots,m_{r-1}$, in this order.
+Moreover, if a packet that is sent again and again eventually arrives,
+  then each message is eventually delivered.
+\end{theorem}
+\begin{proof}
+Whenever the receiver delivers a message, it is one that arrived with number~$r$.
+The sender only sends $(j,m_j)$, so the delivered message is~$m_r$.
+Then, $r$~is incremented.
+This proves the first part.
+
+For the second part, we first show that $k\le r$ at all times.
+In the beginning, $k=r=0$.
+The sender increments~$k$ only after the receiver sent the acknowledgement~$k$,
+  which it did when it received $(k,m_k)$.
+At that time, either $r=k$ and then $r$~was incremented;
+  or $r\ne k$ and then $r>k$, because we had $k\le r$ until now.
+Either way, $r\ge k+1$, so incrementing~$k$ is OK\null.
+
+Now, suppose that the sender is at~$k$.
+It sends $(k,m_k)$ again and again, so the receiver gets it again and again.
+Each time, the receiver sends the acknowledgement~$k$, so eventually it arrives.
+Thus, $k$~grows without bound.
+Since $r\ge k$, so does~$r$, which means that each message is eventually delivered.
+\end{proof}
+
+How many packets do we need?
+Suppose each packet is lost with probability~$p$, independently of the others.
+An attempt succeeds if both the message and the acknowledgement get through,
+  which has probability $(1-p)^2$.
+So, on average, we need $1/(1-p)^2$ attempts.
+The program \.{reliable.c} implements the protocol on top of UDP, and loses packets on purpose.
+For $1000$~messages, it reports the following:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Probability of loss & $0$ & $0.1$ & $0.2$ & $0.5$ \\
+\midrule
+Attempts per message, predicted & $1.00$ & $1.23$ & $1.56$ & $4.00$ \\
+Attempts per message, measured & $1.00$ & $1.22$ & $1.57$ & $4.02$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{How big are the numbers?}
+
+In the proof, $k$ and~$r$ can be arbitrarily big.
+In a real packet, there is only so much space for a number.
+What if we send numbers modulo~$M$?
+Taking $M=1$ is the same as not having numbers.
+I tried several values, for $2000$~messages.
+Packets were lost and duplicated, each with probability~$0.2$.
+In some experiments, packets were also delayed with probability~$0.2$,
+  so that packets sent later could overtake them.
+Here is how many messages were wrong, meaning that they were delivered in the wrong position:
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Numbers modulo & Without delays & With delays \\
+\midrule
+$1$ & $2105$ & --- \\
+$2$ & $0$ & $1946$ \\
+$8$ & --- & $12$ \\
+$10^6$ & --- & $0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(You may wonder how $2105$ out of $2000$ messages can be wrong:
+  without numbers, some messages are delivered several times.)
+If packets cannot overtake each other, then a single bit is enough.
+Otherwise, an old packet may arrive when its number is in use again.
+In that case, $M$ must be so big that, by the time we reuse a number, all the old packets with that number are gone.
+TCP uses numbers modulo~$2^{32}$.
+This sounds like a lot, but TCP counts bytes, not packets.
+At $1$~Gb/s, we send $2^{32}$~bytes in about $34$~seconds.
+(That's why TCP packets often include a timestamp, too.)
+
+\subsection*{How fast is it?}
+
+Stop-and-wait is reliable, but slow.
+It sends one message, and then it waits for the acknowledgement; so, it sends one message per round trip.
+According to the \.{traceroute} from the beginning of this chapter, a round trip to Google takes about $9$~ms.
+If a packet carries $1500$~bytes, then the bandwidth is at most
+\[
+  \frac{1500 \times 8\,\rm b}{9\,\rm ms} \approx 1.3 \times 10^6\,\rm b/s
+\]
+no matter how good the network is.
+The solution is to not wait: send several messages, before the first of them is acknowledged.
+The number of messages that are on their way is called the \df{window}.
+To use a link of $1$~Gb/s with a round trip of $9$~ms, we need a window of $750$~packets.
+In general, the window should be the bandwidth multiplied by the round-trip time.
+
+TCP does this, and more.
+An acknowledgement says `I have everything up to here', so it doesn't matter if some acknowledgements are lost.
+The time to wait before sending again is not fixed, but computed from the round-trip times seen so far.
+And, most importantly, TCP needs to find out how big the window should be.
+If it is too small, then we don't use the network well.
+If it is too big, then routers receive more packets than they can forward, and must throw some of them away.
+Nobody tells the sender how fast the network is.
+So, roughly, it increases the window slowly while all goes well,
+  and shrinks it quickly when packets are lost.
+This is called \df{congestion control}, and without it the Internet would not work.
 
 
 \section{Exercises}
@@ -594,11 +835,25 @@ Also,
   $\blacktriangleright$
   What is the size of an IPv6 header, in bytes?
 \item
-  For the basic routing algorithm,
-    we showed that
-      \emph{if} it terminates
-      then the matrix~$D$ satisfies the definition~\eqref{eq:dist} of distances.
-  But, \emph{does} it terminate?
+  The proof of \autoref{th:relaxation-terminates} uses that costs are positive.
+  What could go wrong if there are links with negative costs?
+\item
+  $\blacktriangleright$
+  To avoid counting to infinity in the example with nodes A, B, and~C,
+    A could avoid telling B about paths that go through~B\null.
+  Does this solve the problem when there are more nodes?
+  [Hint: Consider three nodes that are all connected to each other,
+    and a fourth node that is connected to only one of them.]
+\item
+  $\blacktriangleright$
+  In stop-and-wait, the receiver acknowledges messages even if it does not deliver them.
+  What would go wrong if it wouldn't?
+\item
+  Suppose that packets may be lost or duplicated, but do not overtake each other.
+  Prove that stop-and-wait works even if numbers are sent modulo~$2$.
+\item
+  How does the sender from \.{reliable.c} know that the receiver delivered the last message?
+  And how does the receiver know that the sender knows, so that it can stop?
 \item
   The discussion on routing algorithms assumes, for simplicity,
     that each network interface acts independently.
@@ -625,6 +880,10 @@ Also,
   \emph{RFC2460: IPv6}
 \item[{[3]}]
   \emph{RFC4271: BGP}
+\item[{[4]}]
+  \emph{RFC2453: RIP}
+\item[{[5]}]
+  \emph{RFC9293: TCP}
 \end{itemize}
 
 

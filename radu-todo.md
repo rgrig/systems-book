@@ -35,3 +35,7 @@
 - [ ] Review the new parts of `05-file-impl.tex`: *Where Is the Data?*, *What Changed Since
       Linux 4.2?*, *Memory in Front of the Disk*, and *Surviving Crashes*. Check that you are
       happy to say "some disks have lied about flushing" without a reference.
+- [ ] Review the new parts of `07-net-impl.tex`: the theorems on relaxation and on rounds, the
+      comparison between the two kinds of routing, and the section on TCP. I changed your
+      algorithm in the figure *Distributed routing algorithm*, because it did not recover
+      when a link failed (details in `revision-notes.md`).

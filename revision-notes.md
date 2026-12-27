@@ -74,6 +74,9 @@ Smaller ones, found along the way:
   block size of MINIX, "mount point" for the root of a file system, and that `write_inode`
   writes file data.
 - Ch. 7: 8640 s is thousands of seconds, not tens of thousands.
+- Ch. 8: the distributed algorithm did not recover from failures. When the link from x to y
+  failed, x updated only its distance to y, not to the nodes it reaches through y. In a
+  simulation, it recovered in 45 of 111 cases; after the fix, in all of them.
 - Ch. 9: "creating a process is cheap" should say thread.
 - Ch. 10: schedules misnumbered; schedules 1 and 3 are tied; `B:1` should be `B:2`.
 - Ch. 11: the RSA argument skipped the case in which p divides m.

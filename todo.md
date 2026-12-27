@@ -20,7 +20,7 @@ the command that repeats it.
 | 5 Using files | model of copying | copying, printing | yes |
 | 6 Implementing files | file size, journaling | page cache, `fsync`, crashes | yes |
 | 7 Network basics | no | pigeons vs `curl` | partly |
-| 8 Network internals | routing | no | partly |
+| 8 Network internals | routing, stop-and-wait | link failure, lossy channel | yes |
 | 9 Processes and threads | mutex, race, lock order | race, `fork`, mutex | yes |
 | 10 Schedulers | utilisation | context switch, fairness, affinity | yes |
 | 11 Web server (draft) | uses lock order from Ch. 9 | throughput, silent client | yes |
@@ -68,13 +68,11 @@ excerpts compared with Linux 7.4.
 - [ ] P2: say how to run `miniserver.c` and `miniclient.c`.
 
 ### 8 Network internals
-- [ ] Missing mechanism: how TCP turns an unreliable channel into a reliable one. P1,
-      proof: stop-and-wait delivers each message once and in order.
-- [ ] P1, proof: termination of relaxation (now an exercise), and the convergence claim
-      marked "check this a bit more carefully".
-- [ ] P1 and P2, measurement: simulate the distributed algorithm, count the messages until
-      it converges, and show what happens when a link fails.
-- [ ] P3: say how OSPF differs from the sketch (areas, for example).
+Done on 2026-12-27: relaxation terminates; how fast distributed routing converges, with a
+simulation (`routing.py`); stop-and-wait, with a proof and an experiment (`reliable.c`).
+- [ ] P1, measurement: how the window grows in real TCP (`ss -ti`), with an artificial delay
+      (`tc netem` needs root).
+- [ ] Old TODOs: draw the IPv6 header in TikZ; start the link state part with examples.
 
 ### 9 Processes and threads
 Done on 2026-12-26: measurements of the race, `fork` versus threads, and mutexes; proofs
@@ -102,4 +100,5 @@ effect of affinity (`affinity.c`); how CFS and EEVDF really work.
 4. ~~Chapter 2~~
 5. ~~Chapter 10~~
 6. ~~Chapter 6~~
-7. Chapters 8, 7.
+7. ~~Chapter 8~~
+8. Chapter 7.
