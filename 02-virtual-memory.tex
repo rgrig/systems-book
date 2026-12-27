@@ -116,7 +116,25 @@ When a process is created,
   an area for the heap,
   a couple of areas for global variables (initialised or not),
   an area for the code of the process being executed.
-\todo{Add a picture with the standard areas.}
+Here is how they are typically arranged on Linux (not to scale!):
+\begin{center}\small
+\begin{tikzpicture}[yscale=.7]
+\foreach \a/\b/\txt in {0/1.5/code,1.5/3.3/globals,3.3/4.6/heap,6.8/8.8/libraries,11/12.3/stack} {
+  \draw[fill=red!20] (\a,0) rectangle node{\txt} (\b,1);
+}
+\draw[thick] (-0.6,0) rectangle (12.9,1);
+\draw[->,>=stealth',thick] (4.65,0.5) -- (5.4,0.5);
+\draw[->,>=stealth',thick] (10.95,0.5) -- (10.2,0.5);
+\draw[->,>=stealth',thick] (6.75,0.5) -- (6,0.5);
+\node[below] at (0.2,0) {small addresses};
+\node[below] at (12,0) {big addresses};
+\end{tikzpicture}
+\end{center}
+New areas created by \.{mmap} usually go near the libraries.
+The special file \.{/proc/self/maps} lists all the areas of the process that reads it,
+  so you can see those of the program \.{cat} by running `\.{cat /proc/self/maps}'.
+The exact addresses change from run to run.
+This is done on purpose, to make life harder for attackers.
 Moreover, some of these areas can grow or shrink.
 For example,
   the system call \.{brk} can be used to grow or shrink the heap.
@@ -128,11 +146,12 @@ We have so many types of areas,
   that this becomes quickly overwhelming to remember.
 The main point is that the operating system has a data structure
   that keeps track of which virtual memory areas are in use.
-This data structure is essentially a list of intervals:
+Conceptually, this data structure is a list of intervals:
 \[
   [a_1,b_1),\; [a_2,b_2),\;\ldots,\;[a_n,b_n)
 \]
 An address is in use if it is inside one of these intervals/areas.
+(Linux keeps the intervals in a search tree, because it must quickly find the one that contains a given address.)
 
 \smallskip
 
@@ -144,7 +163,7 @@ Areas that correspond to library code,
     meaning that they are not copied multiple times in the physical memory.
 Properties such as read-only and shared are specified
   in the \.{prot} and \.{flags} arguments of \.{mmap}.
-\todo{Explain how some areas are backed by files.}
+Also, some areas get their content from a file; see \cref{sec:file-areas}.
 To understand what some of these properties do,
   we need to look in some detail at how virtual addresses
   are translated into physical addresses.
@@ -186,7 +205,7 @@ So, we should expect the operating system to need some architecture dependent
 
 \smallskip
 
-For and example,
+For example,
   consider a computer with $48$~bit virtual addresses and $4$~KiB page size.
 Suppose the virtual address is ${\tt ba9876543210}_{16}$.
 The position within the page is given by the last $12$~bits:
@@ -211,9 +230,11 @@ Often, $s=2^k$ for some~$k$, which means one can use this C (and Java) code:
 \begin{ccode}
   p = (page_table[v >> k] << k) + (v & ((1 << k) - 1));
 \end{ccode}
+(For this to be correct, \.{v} must not be negative; so, in C it should have an unsigned type,
+  and in Java, which has no such types, one should write \.{>{}>{}>} instead of~\.{>{}>}.
+Also, frame numbers must have a type big enough for~\.{p}, because the shift to the left happens in that type.)
 This translation, from a virtual address into a physical address,
   needs to be done every time a process accesses memory.
-\todo{say what needs to hold for the shifts to do the same in C/Java}
 This translation is therefore performance critical,
   which is why most systems have hardware support for it:
   MMU ({\bf m}emory {\bf m}anagement {\bf u}nit).
@@ -261,6 +282,61 @@ Thus,
   we can implement the top-most level of the page table as an array of size~$2^{12}$.
 The drawback is that we need several lookups in such arrays: three.
 
+\subsection*{Real page tables}
+
+The numbers in the example were chosen to look nice in hexadecimal.
+On x86-64 processors, a page number of $36$~bits is split into four groups of $9$~bits.
+Why~$9$?
+Each entry takes $8$~bytes, so an array of size~$2^9$ takes $2^{12}$~bytes, which is exactly one page.
+Thus, the page table itself is made out of pages, and the kernel needs to handle only one size.
+(Some newer processors can use a fifth level.
+Then, virtual addresses have $5\times9+12=57$ bits.)
+
+So, a page table is a tree, whose nodes have $512$~entries and occupy one frame each.
+How much memory does it need?
+If we had one big array, then it would need $2^{36}\times8$~bytes, which is $512$~GiB, for \emph{each} process.
+For the tree, it depends on which pages are in use, but parts that are not in use cost nothing.
+
+\begin{theorem}\label{th:page-table-size}
+If a process uses $u$~pages, grouped in $k$~intervals of consecutive pages,
+  then its page table with four levels has at most $u/511+6k+1$ nodes.
+\end{theorem}
+\begin{proof}
+A node on the last level is responsible for $512$~consecutive pages.
+An interval of $m$~consecutive pages needs at most $m/512+2$ such nodes:
+  those that are fully used, and maybe two more at its ends.
+Adding up all intervals, we need at most $u/512+2k$ nodes on the last level.
+Similarly, a node one level up is responsible for $512^2$~pages, so we need at most $u/512^2+2k$ of them;
+  and, on the next level, at most $u/512^3+2k$.
+Finally, there is one root.
+Since $1/512+1/512^2+1/512^3+\cdots=1/511$, the total is at most $u/511+6k+1$.
+\end{proof}
+
+For example, suppose a process uses $16$~GiB, in $100$~intervals.
+That's $2^{22}$~pages, so the page table has at most $8809$ nodes, which take about $34$~MiB.
+This is only $0.2\%$ of the memory in use.
+The theorem relies on the locality of reference, in the form of a small~$k$.
+What happens if there isn't any?
+The program \.{pagetable.c} touches $4096$~pages in several ways,
+  and asks the kernel how much the page table grew.
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Pages used & Memory in use & Growth of page table \\
+\midrule
+next to each other & $16$~MiB & $32$~KiB \\
+one in each $2$~MiB & $16$~MiB & $16416$~KiB \\
+one in each $1$~GiB & $16$~MiB & $32800$~KiB \\
+\bottomrule
+\end{tabular}
+\end{center}
+In the last case, the page table is twice as big as the memory it describes!
+You may want to check these numbers by counting nodes.
+(For the last one: $4096$~nodes on the last level, $4096$ on the level above, and $8$ on the next.
+Each has $4$~KiB\null.)
+
+\subsection*{Caching the translation}
+
 To speed up the address translation even more,
   the hardware takes advantage of locality of reference.
 Not only memory accesses exhibit locality of reference,
@@ -290,6 +366,43 @@ Wait a minute --- you might say ---
 The answer is that content addressable memories are expensive.
 Simply put, we know how to implement TLBs,
   but their size is limited by what we can achieve in hardware.
+
+What happens if we use more pages than fit in the TLB?
+The program \.{tlb.c} visits $n$~cache lines, in random order, again and again.
+It does so in two ways.
+First, the lines are packed one after another, so there are $64$ of them on each page.
+Second, the lines are spread, with only one on each page.
+In both cases we access the same amount of data;
+  the difference is in how many translations we need.
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+& \multicolumn{3}{c}{ns/access} \\ \cmidrule(l){2-4}
+Lines & Packed & Spread & Spread, huge pages \\
+\midrule
+$64$ & $1.1$ & $1.1$ & $1.1$ \\
+$128$ & $1.1$ & $2.6$ & $1.1$ \\
+$512$ & $1.1$ & $2.6$ & $1.1$ \\
+$2048$ & $3.3$ & $5.9$ & $3.2$ \\
+$8192$ & $3.7$ & $8.8$ & $3.2$ \\
+$32768$ & $13.1$ & $20.5$ & $13.3$ \\
+$131072$ & $21.1$ & $33.8$ & $20.9$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(I used Linux~7.0, one core of an Intel i7-1260P, and \.{gcc~-O2}.
+Each number is the median of five runs.)
+Look at the first two columns.
+With $64$~lines there is no difference.
+With $128$~lines, spreading them makes each access more than twice as slow, although all the data is still in the fastest cache.
+So, on this processor, the (first level) TLB has space for at least $64$~translations, but not for~$128$.
+
+How do we know that translation is to blame, and not something else?
+The last column shows a third experiment.
+The lines are at the same virtual addresses as in the second one, relative to the beginning of the memory.
+But, we ask the kernel to use \df{huge pages}, of $2$~MiB\null.
+They skip the last level of the page table, and one translation is good for $512$ times more memory.
+The difference disappears.
 
 \smallskip
 
@@ -437,6 +550,54 @@ The same trick makes \.{fork} a lot cheaper than it would otherwise be,
   as we will see in \cref{ch:08-multiprocessing}.
 
 
+\section{Files in Memory}\label{sec:file-areas}
+
+We said that an area may be backed by a file.
+To create one, we give \.{mmap} a file descriptor:
+\begin{ccode}
+  char * p = mmap(0, length, PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0);
+\end{ccode}
+From now on, \.{p[i]} \emph{is} the byte at position~\.{i} in the file.
+To read the file, we do not need to call \.{read}; to modify it, we do not need to call \.{write}.
+As usual, \.{mmap} itself does almost nothing, and the work is done by the page fault handler.
+
+This is how programs are started.
+The kernel does not read the whole program from the disk.
+It creates areas for its code and for its global variables, backed by the file with the program,
+  and jumps to the beginning.
+The parts that are never executed may never be read.
+This is also how libraries are shared.
+If two processes map the same file, then they can use the same frames.
+
+What if we want to modify the memory, but not the file?
+For this there is \.{MAP\_PRIVATE}, which we already saw for anonymous areas.
+It means that writes trigger copy-on-write.
+For example, global variables have initial values, which come from the file with the program.
+But, we wouldn't want the program to change when we assign to a variable.
+
+How many faults do you expect if we map a file with $16384$~pages, and touch each page once?
+The program \.{mapfile.c} does this twice: when the file is only on the disk,
+  and when its content is already in memory.
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+& ns/page & Major faults & Minor faults \\
+\midrule
+file only on the disk & $935$ & $1$ & $518$ \\
+file already in memory & $51$ & $0$ & $516$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(Times are medians of three runs, on an ext4 file system on an NVMe drive.)
+Far fewer than $16384$!
+When the handler solves a fault for a file, it also maps some neighbouring pages, if their content is already in memory.
+Here, it seems to handle about $32$~pages at once.
+And there is only one major fault because the kernel notices that we go through the file in order,
+  and reads ahead.
+We will meet this memory for the content of files again in \cref{ch:05-file-impl},
+  under the name of page cache.
+
+
 \section{Page Replacement}\label{sec:page-replacement}
 
 In step~4 we said that the kernel `finds a free frame'.
@@ -556,8 +717,33 @@ We will study it in general in \cref{ch:caching},
   where we will also see how far from optimal LRU and FIFO can be.
 
 
-\todo{Add a section about page allocation.}
-%\section{Page Allocation}
+
+\section{Where Do Free Frames Come From?}
+
+For the page table, any free frame is as good as any other.
+So, you'd think that the kernel needs only a list of free frames.
+But, sometimes it needs several frames that are next to each other.
+Huge pages are one example.
+Therefore, Linux manages frames with the buddy system (\cref{ch:01-dynamic-memory}).
+You can look at the free lists:
+{\footnotesize
+\begin{verbatim}
+  $ cat /proc/buddyinfo | tail -1
+  Node 0, zone   Normal 88550 54896 17445 7079 3878 2039 776 190 157 113 6
+\end{verbatim}
+}\noindent
+The first number says how many free blocks of order~$0$ there are;
+  that is, blocks of one frame.
+The last number is for order~$10$; that is, for blocks of $1024$~frames.
+When I ran this, there were $630226$ free frames, or about $2.4$~GiB\null.
+But, only $10\%$ of them were in blocks of order~$9$ or more, as needed for a huge page.
+This is external fragmentation, in the wild.
+
+Recall from \autoref{th:fragmentation} that external fragmentation cannot be avoided, if blocks do not move.
+The kernel has a way out: it \emph{can} move many of the frames.
+It copies the content to another frame and changes the page table.
+The process does not notice, because its virtual addresses remain the same.
+A program that uses \.{malloc} doesn't have this luxury.
 
 \section{Exercises}
 
@@ -577,6 +763,14 @@ We will study it in general in \cref{ch:caching},
     (c)~many-to-one, or
     (d)~many-to-many?
 \item
+  \autoref{th:page-table-size} is about four levels.
+  How does the bound change for five levels?
+  And what if pages had $16$~KiB, and entries still had $8$~bytes?
+\item
+  $\blacktriangleright$
+  Use \.{tlb.c} to find out how many translations fit in the TLB of your computer.
+  Can you see from the numbers that there is a second level, which is bigger and slower?
+\item
   What is the page size on your computer?
   [Hint: See `\.{man 2 getpagesize}'.]
 \item
@@ -591,7 +785,7 @@ We will study it in general in \cref{ch:caching},
   If \.{mmap} is asked to map a new area,
     and no hint is given as to where the new area should be placed,
     then how does Linux chose the location?
-  [Hint: See the function \.{unmapped\_area} in the file \.{mm/mmap.c}.]
+  [Hint: See the function \.{unmapped\_area} in the file \.{mm/vma.c}; in older kernels, it is in \.{mm/mmap.c}.]
 \item
   A VM area is represented in the kernel by \.{vm\_area\_struct},
     which is defined in \.{include/linux/mm\_types.h}.

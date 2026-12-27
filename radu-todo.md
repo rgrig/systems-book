@@ -43,3 +43,5 @@
       *Which one matters?*, the theorem on links, and *How fast is it?*. I wrote that the
       measurements at Kent are from around 2017, because they were already in the first
       commit, from November 2017; please correct the year if it is wrong. Say where the new one was made, if you want to.
+- [ ] Review the newer parts of `02-virtual-memory.tex`: *Real page tables*, the TLB
+      measurement, *Files in Memory*, and *Where Do Free Frames Come From?*.

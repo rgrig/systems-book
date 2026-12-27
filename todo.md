@@ -15,7 +15,7 @@ the command that repeats it.
 |---|---|---|---|
 | 1 Introduction | not needed | not needed | not needed |
 | 2 Dynamic memory | gluing, fragmentation, free blocks | memory, time | yes |
-| 3 Virtual memory | Clock cost | first touch, replacement | partly |
+| 3 Virtual memory | Clock cost, page table size | first touch, TLB, page table, files | yes |
 | 4 Caching | MIN, FIFO and LRU, monotone LRU | cache effects, order of visits | yes |
 | 5 Using files | model of copying | copying, printing | yes |
 | 6 Implementing files | file size, journaling | page cache, `fsync`, crashes | yes |
@@ -35,10 +35,11 @@ measurements of memory and time (`fit.c`); a comparison with glibc.
 - [ ] P2: use sizes and lifetimes recorded from a real program, rather than random ones.
 
 ### 3 Virtual memory
-- [ ] P1, measurement: the cost of a TLB miss (one access per page, more and more pages).
-- [ ] P3: the example has three levels of 12 bits; x86-64 has four levels of 9 bits
-      (five on some machines).
-- [ ] Old TODOs: standard areas picture, file-backed areas, page allocation.
+Done on 2026-12-26 and 2026-12-27: page faults, page replacement; real page tables and how
+big they are (`pagetable.c`); the cost of a TLB miss (`tlb.c`); files in memory
+(`mapfile.c`); how frames are allocated.
+- [ ] Thrashing is described, but not measured, because the measurement would make the
+      computer unusable for a while.
 
 ### 4 Caching
 Done on 2026-12-26: setup and new plots for the first measurement, with and without
