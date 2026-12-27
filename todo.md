@@ -22,7 +22,7 @@ the command that repeats it.
 | 7 Network basics | no | pigeons vs `curl` | partly |
 | 8 Network internals | routing | no | partly |
 | 9 Processes and threads | mutex, race, lock order | race, `fork`, mutex | yes |
-| 10 Schedulers | half of one | simulations only | yes |
+| 10 Schedulers | utilisation | context switch, fairness, affinity | yes |
 | 11 Web server (draft) | uses lock order from Ch. 9 | throughput, silent client | yes |
 
 ## By chapter
@@ -87,13 +87,10 @@ for the mutex, the worst race, and lock ordering; `while` around condition varia
 - [ ] P2: `pgrep.c` is only mentioned. Explain it, or drop it.
 
 ### 10 Schedulers
-- [ ] Missing mechanism: the timer interrupt, and what a context switch does.
-- [ ] P1, proof: the utilisation criterion. State the assumptions, and prove or drop "a
-      periodic schedule exists".
-- [ ] P1, measurement: the cost of a context switch; `affinity.c`, whose results the text
-      does not show.
-- [ ] P3: CFS in the text sets the virtual time of a new thread to the real time. Say how
-      the real one differs, and that EEVDF has replaced it.
+Done on 2026-12-27: proof of the utilisation criterion, with its assumptions; the timer
+interrupt; the cost of a context switch (`switch.c`); how fair Linux is (`share.c`); the
+effect of affinity (`affinity.c`); how CFS and EEVDF really work.
+- [ ] Old TODOs: whether round robin is optional, and which chunks of code are defined.
 
 ### 11 Web server
 - [ ] Wait for Radu's review.
@@ -105,4 +102,5 @@ for the mutex, the worst race, and lock ordering; `while` around condition varia
 2. ~~Chapter 5~~
 3. ~~Chapter 4~~
 4. ~~Chapter 2~~
-5. Chapters 10, 6, 8, 7.
+5. ~~Chapter 10~~
+6. Chapters 6, 8, 7.

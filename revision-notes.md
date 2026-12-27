@@ -77,10 +77,8 @@ Smaller ones, found along the way:
 
 ## Still to check
 
-- Ch. 10: "schedulable if and only if total utilisation is at most N" needs its
-  assumptions stated.
 - Kernel code was written against Linux 4.x and has not been compared with a current
-  kernel. CFS is no longer the default fair scheduler (EEVDF is).
+  kernel.
 
 ## Housekeeping
 

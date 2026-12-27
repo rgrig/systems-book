@@ -5,7 +5,7 @@
 \noindent
 A \df{scheduler} is an operating system component
   that decides which thread runs on which processing unit.
-In this note, from now on, we say `core' rather than the longer `processing unit'.
+In this chapter, from now on, we say `core' rather than the longer `processing unit'.
 As an example,
   consider a situation in which we have $2$~cores,
   and the following requests:
@@ -57,7 +57,7 @@ For example,
 Below the time axis, we have labels of the form $({\it thread},{\it duration})$,
   which correspond to the events listed above.
 The time units are arbitrary:
-  for an operating system like Linux, the time unit is $\sim10$~ms.
+  for an operating system like Linux, think of a few milliseconds.
 Let's look at the label $(D,1)$, which is under time~$3$.
 It says that D requires one unit of time.
 Indeed, in schedule~1, thread~D runs on core~1 in the time interval $(4,5)$;
@@ -160,32 +160,158 @@ This leads us to an interesting problem.
 Suppose that compressing $50$~ms of audio data takes $T$~ms.
 Can we find a schedule?
 Well, it depends on~$T$, but also on the number of cores~$N$.
-An easy way to tell is as follows:
-  It is possible if and only if the total utilisation is~$\le N$.
-But, how total utilisation is a property of a schedule:
-  How can we compute it if we don't even know whether a schedule exists?
-Since the requests are periodic,
-  it is reasonable to expect that if a schedule exists then a periodic schedule exists. \todo{prove}
-Now, if we look at a long enough time of~$D$~ms,
-  for any schedule,
-    the number of requests will be $D/50$
-    and the nonidle time will be $DT/50\pm NT$.
-The error can't be bigger than $NT$. (Exercise: Why?)
-And, of course, the time available to each core is~$D$.
-Thus, total utilisation is
-\begin{align*}
-\frac{\frac{DT}{50} \pm NT}{D}
-  = \frac{T}{50} \pm \frac{NT}{D}
-\end{align*}
-Since this is true for any~$D$ (we chose it arbitrarily),
-  we just let $D\to\infty$ to make the error arbitrarily small.
-Finally, we get that the total utilisation is $T/50$,
-  as we'd have guessed immediately if wouldn't have wanted to check more carefully.
-And here is the simple criterion:
-  Total utilisation cannot exceed the number of cores.
-If it does, we say that the requests are \df{not schedulable}.
+An easy way to tell is to look at utilisation.
+Each thread keeps a core busy for a fraction $T/50$ of the time.
+If the sum of these fractions is bigger than~$N$, then there is no hope.
+What is more surprising is that otherwise a schedule always exists.
 
+Let us state this for the general case, in which the periods may differ.
+Suppose thread~$i$ has \df{period}~$P_i$ and \df{duration} $T_i\le P_i$:
+  at each of the times $0,P_i,2P_i,\ldots$ it requests to run for~$T_i$,
+  and it must get to do so before its next request.
+The utilisation of thread~$i$ is $U_i=T_i/P_i$.
+If there is a schedule that meets all these demands,
+  then we say that the requests are \df{schedulable}.
+We assume that periods are integers;
+  that a thread can be stopped at any time and continued on another core, for free;
+  and that a thread cannot run on two cores at the same time.
 
+\begin{theorem}\label{th:utilisation}
+Periodic requests are schedulable on $N$~cores if and only if $\sum_i U_i \le N$.
+\end{theorem}
+
+Before the proof, let us look at an example.
+Take $2$~cores, and $3$~threads with period~$3$ and duration~$2$.
+The total utilisation is $3\times\frac{2}{3}=2$, so the cores must be busy all the time.
+If each thread sticks to one core, then we are stuck:
+  in $3$~time units, a core has space for only one thread.
+But, there is a trick, due to \citet{art-mcnaughton1959}.
+Put the threads one after another on a long strip, and then cut the strip into pieces of length~$3$,
+  one for each core:
+\begin{center}
+\begin{tikzpicture}[yscale=.5]
+\foreach \x/\n in {0/A,1/A,2/B,3/B,4/C,5/C} { \draw (\x,0) rectangle node{\n} +(1,1); }
+\draw[very thick,dashed] (3,-0.4) -- (3,1.4);
+\node at (7,0.5) {$\Longrightarrow$};
+\foreach \x/\n in {0/A,1/A,2/B} { \draw (10+\x,0.6) rectangle node{\n} +(1,1); }
+\foreach \x/\n in {0/B,1/C,2/C} { \draw (10+\x,-0.6) rectangle node{\n} +(1,1); }
+\node[anchor=east] at (10,1.1) {core 1:\ };
+\node[anchor=east] at (10,-0.1) {core 2:\ };
+\end{tikzpicture}
+\end{center}
+Thread~B was cut in two.
+It runs first on core~2, and then on core~1, but never on both at the same time.
+
+\begin{proof}[Proof of \autoref{th:utilisation}]
+Let $D$ be a common multiple of all periods.
+Until time~$D$, thread~$i$ makes $D/P_i$ requests, so it must run for $(D/P_i)\cdot T_i=D\cdot U_i$.
+In total, the threads must run for $D\sum_i U_i$.
+But, $N$~cores provide only $DN$ units of time.
+Hence, if there is a schedule, then $\sum_i U_i\le N$.
+
+For the other direction, suppose $\sum_i U_i\le N$.
+Cut time at all multiples of all the periods.
+Consider one of the resulting slices, and let $\ell$ be its length.
+In this slice, we run each thread~$i$ for~$\ell U_i$, using the trick from above.
+Together, the threads need a strip of length $\ell\sum_i U_i\le \ell N$,
+  so $N$~pieces of length~$\ell$ are enough.
+If a thread is cut in two, then it runs at the end of the slice on one core,
+  and at the beginning of the slice on the next core.
+These do not overlap, because $\ell U_i\le\ell$.
+
+Does each thread get what it needs?
+Between two consecutive requests of thread~$i$ there are several whole slices,
+  whose lengths add up to~$P_i$.
+So, the thread runs for $P_i U_i = T_i$.
+\end{proof}
+
+In particular, if there is a schedule, then there is one that repeats itself:
+  the one from the proof, with period~$D$.
+For Skype, with one thread per call, we get that $N$~cores can handle up to $50N/T$ calls.
+
+The theorem tells us what is possible, not what a real scheduler does.
+We assumed that context switches are free, and the schedule from the proof has many of them.
+We also assumed that durations are known in advance.
+The first assumption can be measured, so let us do it.
+
+\section{Context Switches}\label{sec:context-switch}
+
+So far, we have treated schedules as pictures.
+But, how does an operating system take a core away from a thread that does not want to give it?
+While the thread runs, the core executes the instructions of the thread,
+  not those of the operating system.
+
+The answer is the \df{timer interrupt}.
+The hardware has a clock, which can be told to interrupt the core after some time.
+When this happens, the processor stops what it is doing, switches to kernel mode,
+  and jumps to an address that the kernel chose in advance.
+Now the kernel is in charge, and it may decide that another thread should run.
+Then, it does a context switch:
+\begin{enumerate}
+\item
+  it saves the registers of the old thread in memory,
+  including the stack pointer and the address of the next instruction;
+\item
+  if the new thread belongs to another process, it switches to the page table of that process;
+\item
+  it loads the registers of the new thread, which were saved when that thread was stopped.
+\end{enumerate}
+The new thread continues as if nothing happened.
+Of course, a timer interrupt is not always needed.
+If a thread makes a system call that must wait, such as reading from an empty pipe,
+  then the kernel is already in charge.
+
+\subsection*{How often?}
+
+We can see interruptions without any help from the kernel.
+The program \.{share.c} starts several threads that do nothing but look at the clock.
+If the clock suddenly jumps ahead, then the thread was not running in-between.
+With $2$, $3$, or $8$~threads on one core, I found that each thread runs for about $3$~ms at a time.%
+\footnote{
+  All measurements in this chapter were done with Linux~7.0 on an Intel i7-1260P, with \.{gcc~-O2}.
+}
+Moreover, the core is shared equally: with $3$~threads, each of them got $33\%$ of the time.
+
+\subsection*{How expensive?}
+
+The program \.{switch.c} has two threads on the same core, which pass a byte back and forth through pipes.
+Whenever a thread waits for the byte, the other one must run, so each pass requires a context switch.
+For comparison, the program can also have one thread that passes the byte to itself.
+This makes the same system calls, but no context switches.
+The difference tells us the cost of a context switch.
+
+We said that caches are less helpful after a context switch.
+To see this, each thread may also read some memory of its own between passes.
+Here is the time per pass, in microseconds:
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Memory per thread & One thread & Two threads & Two processes & Cost of switching threads \\
+\midrule
+none & $0.27$ & $1.03$ & $1.12$ & $0.8$ \\
+$16$~KiB & $0.32$ & $1.08$ & $1.18$ & $0.8$ \\
+$256$~KiB & $1.40$ & $2.25$ & $2.28$ & $0.9$ \\
+$1024$~KiB & $6.16$ & $13.25$ & $13.49$ & $7.1$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(Each number is the median of five runs.)
+
+The first three rows are boring: a context switch costs less than $1$~microsecond.
+(This includes the work done by the kernel to wake up a thread.)
+The last row is different.
+This core has a cache of $1280$~KiB.\footnote{%
+  This is the second level cache; there is also a smaller one, which is faster,
+  and a bigger one, which is slower and shared by all cores.
+}
+So, there is space for the memory of one thread, but not for that of two.
+After each switch, the thread finds that the other one evicted its data.
+Thus, what is expensive is not the switch itself, but what happens after it.
+
+Is this a problem?
+If threads run for $3$~ms at a time, then even $7$~microseconds are only about $0.2\%$ of the time.
+But, the problem would be serious if we'd switch every $10$~microseconds.
+That's why time units aren't smaller.
 
 \section{Schedulers}
 
@@ -306,8 +432,10 @@ The total delay of this schedule is $1+1+1+0+0=3$.
 
 \subsection{Completely Fair Scheduler}
 
-In this section we look at the scheduler used by Linux\footnote{version~4.2},
-  which is called \df{CFS} ({\bf c}ompletely {\bf f}air \textbf{s}cheduler).
+In this section we look at the scheduler that Linux used for many years,
+  until version~6.6 started to replace it.
+It is called \df{CFS} ({\bf c}ompletely {\bf f}air \textbf{s}cheduler).
+(I describe the version from Linux~4.2, and I simplify it. We will see below what the differences are.)
 CFS approximates an ideal round robin scheduler whose time unit tends to~$0$.
 Let's see what happens if we use a round robin with a very small, albeit not~$0$,
   time unit.
@@ -426,6 +554,39 @@ The main difference from the round robin scheduler
   is that the queue is replaced by a priority queue,
   which is sorted by the virtual time.
 
+\subsection{What Linux Really Does}
+
+The CFS described above differs from the real one in several ways.
+First, the virtual time of the real CFS is not close to the real time.
+It is the time that the thread spent running, adjusted by the priority of the thread.
+This is simpler, because the number of active threads is not needed.
+For threads that are always active, the choice is the same: run the thread that got the least so far.
+But, what should be the virtual time of a new thread?
+It can't be~$0$, because then the thread would have the core for itself until it catches up with the old ones.
+So, it starts close to the smallest virtual time among the active threads.
+
+Second, new versions of Linux have another scheduler, called \df{EEVDF}
+  ({\bf e}arliest {\bf e}ligible {\bf v}irtual {\bf d}eadline {\bf f}irst).
+It keeps the idea of sharing time equally, and it also keeps track of virtual time.
+However, it chooses in two steps.
+First, it considers only the threads that got at most their fair share so far.
+Then, among these, it picks the one with the earliest (virtual) deadline.
+A thread may ask to run for shorter turns.
+Then its deadlines are earlier, so it does not need to wait for long.
+
+Third, there isn't one queue for all cores.
+Each core has its own queue, so that the cores do not need to fight for the same mutex.
+Once in a while, threads are moved from busy cores to less busy ones.
+What does this do to fairness?
+Let us run $3$~threads on $2$~cores, using \.{share.c}.
+In the ideal schedule, each runs at speed~$2/3$, so each should get $67\%$ of the time.
+I tried six times, for $2$~seconds each.
+The luckiest thread got between $77\%$ and $100\%$, and the unluckiest got between $50\%$ and~$53\%$.
+In the most extreme run, one thread had a core for itself all the time,
+  while the other two shared the other core.
+So, on one core the scheduler is fair almost to perfection,
+  but on several cores `completely fair' should not be taken literally.
+
 \section{Scheduler Tuning}
 
 The model we used so far is simplified.
@@ -459,6 +620,26 @@ In general,
 
 The accompanying program \.{affinity.c} uses \.{sched\_setaffinity}
   to illustrate the effect of data locality.
+It has $4$~threads that increment the same (atomic) counter.
+Here is the average time per increment, for various affinities:
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Threads may run on \ldots & ns/increment \\
+\midrule
+one core & $4$ \\
+two cores & $11$ \\
+four cores & $11$ \\
+all cores & $12$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(Each number is the median of seven runs.)
+One core does the job almost three times faster than four!
+The reason is that the counter sits in a cache line, and only one core at a time can modify it.
+With several cores, the line must travel between their caches.
+This is an extreme example, because the threads do nothing else but fight for the counter.
+If threads work mostly on their own data, then you want as many cores as possible.
 
 
 \section{Exercises}
@@ -490,6 +671,26 @@ The accompanying program \.{affinity.c} uses \.{sched\_setaffinity}
   $\blacktriangleright$
   What is processor affinity?
 \item
+  $\blacktriangleright$
+  Three threads have periods $2$, $3$, and~$6$, and durations $1$, $2$, and~$5$.
+  Are they schedulable on two cores?
+  If so, draw a schedule for the first $6$~units of time.
+\item
+  In \autoref{th:utilisation} we assume that threads can move from one core to another.
+  Suppose that they cannot.
+  For each number of cores $N\ge2$,
+    find periodic requests with total utilisation only slightly bigger than $(N+1)/2$ that are not schedulable.
+\item
+  Use \.{switch.c} to pass the byte between two \emph{different} cores.
+  Now there is no need to switch threads.
+  Do you expect it to be faster or slower than on one core?
+  Measure, and try to explain.
+\item
+  In \.{affinity.c}, the loop uses a local copy of the number of iterations.
+  Compute the limit from \.{thread\_count} in each iteration instead, and measure again.
+  Why does this matter?
+  [Hint: Where in memory is \.{thread\_count}?]
+\item
   Look at `\.{man sched\_setscheduler}'
     to see which schedulers are available in Linux,
   and how to choose them.
@@ -500,6 +701,8 @@ The accompanying program \.{affinity.c} uses \.{sched\_setaffinity}
 \begin{itemize}
 \item[{[1]}]
   Linux kernel 4.2.0, \.{Documentation/scheduler/sched-design-CFS.txt}
+\item[{[2]}]
+  Linux kernel, \href{https://docs.kernel.org/scheduler/sched-eevdf.html}{\.{Documentation/scheduler/sched-eevdf.rst}}
 \end{itemize}
 
 

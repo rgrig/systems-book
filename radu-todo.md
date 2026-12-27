@@ -28,3 +28,7 @@
       "fifty-percent rule") against your copy of TAOCP; I cited it from memory.
 - [ ] The garbage collection section no longer says that readers are lucky to have Richard
       Jones in Canterbury. It cites the *Garbage Collection Handbook* (2011) instead.
+- [ ] Review the new parts of `09-schedulers.tex`: the theorem on utilisation, *Context
+      Switches*, *What Linux Really Does*, and the affinity table. The theorem replaces your
+      argument that lets D go to infinity, which showed only one direction; the original is
+      at commit `e3848b9`. I cited McNaughton's paper from memory.
