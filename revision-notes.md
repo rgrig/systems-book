@@ -70,6 +70,9 @@ Smaller ones, found along the way:
   a dangling "[4]".
 - Ch. 6: names that do not match the kernel (`s_imap_blocks`, `minix_super_block`,
   `sb_bread`, `MINIX_ROOT_INO`, `/proc/filesystems`).
+- Ch. 6: wrong also for Linux 4.2: `delete_inode`, the second argument of `write_inode`, the
+  block size of MINIX, "mount point" for the root of a file system, and that `write_inode`
+  writes file data.
 - Ch. 7: 8640 s is thousands of seconds, not tens of thousands.
 - Ch. 9: "creating a process is cheap" should say thread.
 - Ch. 10: schedules misnumbered; schedules 1 and 3 are tied; `B:1` should be `B:2`.
@@ -77,8 +80,8 @@ Smaller ones, found along the way:
 
 ## Still to check
 
-- Kernel code was written against Linux 4.x and has not been compared with a current
-  kernel.
+- Kernel code outside Ch. 6 was written against Linux 4.x and has not been compared with a
+  current kernel.
 
 ## Housekeeping
 

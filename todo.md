@@ -18,7 +18,7 @@ the command that repeats it.
 | 3 Virtual memory | Clock cost | first touch, replacement | partly |
 | 4 Caching | MIN, FIFO and LRU, monotone LRU | cache effects, order of visits | yes |
 | 5 Using files | model of copying | copying, printing | yes |
-| 6 Implementing files | no | no | partly |
+| 6 Implementing files | file size, journaling | page cache, `fsync`, crashes | yes |
 | 7 Network basics | no | pigeons vs `curl` | partly |
 | 8 Network internals | routing | no | partly |
 | 9 Processes and threads | mutex, race, lock order | race, `fork`, mutex | yes |
@@ -55,13 +55,11 @@ what is simplified about permissions and `select`.
 - [ ] The GFS part has old numbers, and hand-numbered references.
 
 ### 6 Implementing file systems
-- [ ] Missing mechanism: how an inode finds its data blocks. Then P1, proof: the maximum
-      file size for MINIX, by counting.
-- [ ] Missing mechanism: crash consistency. P1: argue why journaling survives a crash at
-      any moment.
-- [ ] P1, measurement: reading a file for the first and for the second time (page cache).
-- [ ] P3: the excerpts are from Linux 4.2. Compare with a current kernel, and say what was
-      left out.
+Done on 2026-12-27: how an inode finds its blocks, and the maximum file size; the page
+cache (`reread.c`); journaling, with a proof and an exhaustive simulation (`crash.c`); the
+excerpts compared with Linux 7.4.
+- [ ] Old TODOs in the GFS section: what the master does, garbage collection, how data moves.
+- [ ] P3: how ext4 describes consecutive blocks (extents) is mentioned, not explained.
 
 ### 7 Network basics
 - [ ] P1, measurement: redo the `curl` and `ping` numbers, which are from 2017 or earlier.
@@ -103,4 +101,5 @@ effect of affinity (`affinity.c`); how CFS and EEVDF really work.
 3. ~~Chapter 4~~
 4. ~~Chapter 2~~
 5. ~~Chapter 10~~
-6. Chapters 6, 8, 7.
+6. ~~Chapter 6~~
+7. Chapters 8, 7.

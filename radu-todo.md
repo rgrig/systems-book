@@ -32,3 +32,6 @@
       Switches*, *What Linux Really Does*, and the affinity table. The theorem replaces your
       argument that lets D go to infinity, which showed only one direction; the original is
       at commit `e3848b9`. I cited McNaughton's paper from memory.
+- [ ] Review the new parts of `05-file-impl.tex`: *Where Is the Data?*, *What Changed Since
+      Linux 4.2?*, *Memory in Front of the Disk*, and *Surviving Crashes*. Check that you are
+      happy to say "some disks have lied about flushing" without a reference.

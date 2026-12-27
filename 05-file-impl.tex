@@ -2,7 +2,7 @@
 
 \section{Virtual File System}
 
-In the previous lecture,
+In the previous chapter,
   we saw that UNIX-like operating systems pretend there is only one tree of files.
 We can identify nodes of this tree by paths, which are strings.
 Regular files are leafs of this tree.
@@ -11,6 +11,8 @@ Once we get a handle on a regular file,
 More interestingly, to the tree of files,
   we can add whole subtrees, by mounting real file systems.
 Let us peek under the hood to see how Linux implements these operations.
+(The code below comes from Linux~4.2, and I left out many details.
+The ideas are still the same, but some names changed; see \cref{sec:kernel-changes}.)
 
 The following three data structures correspond to several concepts we saw:
 \begin{center}
@@ -111,24 +113,24 @@ You can see the names of the registered file system types by looking
 The main characteristic of a file system type, however, is not its name,
   but its \.{mount} function.
 The \.{mount} function is a way to obtain the \.{dentry}
-  that is the root of a real file system,
-  also known as its mount point.
+  that is the root of a real file system.
+(The mount point is the place in the big tree where this root gets attached.)
 The third argument could be, for example, the string `\.{/dev/sda1}'.
 Apart from returning the root \.{dentry},
   the \.{mount} function also creates an instance of \.{struct super\_block}.
 \begin{ccode}
-struct super_block { const super_operations * s_op; /* ... */ };
+struct super_block { const struct super_operations * s_op; /* ... */ };
 struct super_operations {
   struct inode * (*alloc_inode)(struct super_block * sb);
-  void (*delete_inode)(struct inode *);
+  void (*evict_inode)(struct inode *);
   void (*dirty_inode)(struct inode *, int);
-  int (*write_inode)(struct inode *, int);
+  int (*write_inode)(struct inode *, struct writeback_control *);
   // ...
 };
 \end{ccode}
 There is one instance of \.{struct super\_block} for each mounted file system.
-Data is actually written to the backing store by the super operation
-  \.{write\_inode}.
+Inodes are written to the backing store by the super operation \.{write\_inode}.
+(The content of files takes another route, which we do not follow here.)
 
 
 \section{MINIX File System}
@@ -152,8 +154,9 @@ static struct file_system_type minix_fs_type = {
 \end{ccode}
 From here we find out that MINIX file systems require a device.
 A device is typically identified by an absolute path in the virtual file system.
-It could be something like the block special file \.{/dev/sda1},
-  or it could be a regular file.
+It could be something like the block special file \.{/dev/sda1}.
+(You can also mount a regular file, but only because the command \.{mount} first wraps it
+  in a special kind of device, called a loop device.)
 The function \.{minix\_mount} is defined in the same file.
 It delegates most of the work to the generic \.{mount\_bdev},
   where \.{bdev} stands for block device.
@@ -182,7 +185,8 @@ First, we were able to call the function \.{sb\_bread} to get a buffer for block
   this was possible because of the work done by \.{mount\_bdev}.
 Most of the interaction with the backing store is done through these \.{sb\_*}
   functions, which read/write whole blocks, and cache them in memory, for speed.
-A block is often (but not always) the same size as a page: $4$~KiB.
+In many file systems a block has the same size as a page, $4$~KiB;
+  in the version of MINIX that we look at, a block has $1$~KiB.
 Second, \.{struct minix\_super\_block} defines the physical layout of the superblock.
 Indeed, the next thing that happens is that the information is copied
   from \.{struct minix\_super\_block} into the in-memory representation
@@ -213,7 +217,7 @@ The function \.{d\_make\_root} returns a \.{dentry},
   which is the one eventually returned by \.{minix\_mount}.
 The function \.{minix\_iget} first invokes \.{iget\_locked},
   which searches a global cache for inodes,
-  and then if that fails it reads from the device using \.{V2\_minix\_iget},
+  and then if the inode is not there it reads from the device using \.{V2\_minix\_iget},
   which in turn invokes \.{minix\_V2\_raw\_inode}.
 This latter function does some interesting offset computation:
 \begin{ccode}
@@ -240,6 +244,82 @@ It turns out that the two groups of blocks at the beginning are bitmaps:
   the first \.{s\_imap\_blocks} track which inodes are used,
   the next \.{s\_zmap\_blocks} track which data blocks are used.
 
+\subsection{Where Is the Data?}\label{sec:block-tree}
+
+We know how to find an inode.
+But, how do we find the content of the file?
+The inode has only $64$~bytes, so it can't even list all the blocks of a big file.
+Here is what it contains:
+\begin{ccode}
+struct minix2_inode {
+  // ... owner, permissions, times ...
+  __u32 i_size;
+  __u32 i_zone[10];
+};
+\end{ccode}
+The array \.{i\_zone} has $10$~block numbers, but they are not all used in the same way:
+\begin{itemize}
+\item
+  the first $7$ are \df{direct}: they tell us where the first $7$~blocks of the file are;
+\item
+  the next one is \df{indirect}: it tells us where to find a block full of block numbers;
+\item
+  the next one is \df{double indirect}: it leads to a block with numbers of indirect blocks;
+\item
+  the last one is \df{triple indirect}: you can guess.
+\end{itemize}
+In other words, the blocks of a file are the leaves of a tree, whose root is the inode.
+It is a rather unbalanced tree.
+Why?
+Because most files are small.
+For a file of at most $7$~KiB, once we have the inode, we find any byte by reading only one block.
+For a huge file we need to read four blocks, but never more.
+(Compare this with a linked list, in which each block tells us where the next one is.
+Reading the last byte of a file with $n$~blocks would then need $n$~reads.)
+
+How big can a file be?
+A block number takes $4$~bytes, so in a block of $1024$~bytes there is space for $256$ of them.
+Now we just count leaves:
+\[
+  7 + 256 + 256^2 + 256^3 = 16\,843\,015
+\]
+Each leaf has $1$~KiB, so the limit is a bit more than $16$~GiB.
+However, this is not the only limit.
+The size of the file is stored in \.{i\_size}, which has $32$~bits,
+  so a file cannot have $4$~GiB or more.
+(In fact, the program \.{mkfs.minix} sets the limit to $2^{31}-1$ bytes.)
+So, most of the big tree can never be used!
+In the first version of MINIX, block numbers had $2$~bytes and there was no triple indirect block.
+Then, the limit was $7+512+512^2$ blocks, which means $268\,966\,912$ bytes.
+You can check that you understood this by running \.{mkfs.minix~-1} on an empty file of, say, $60$~MiB:
+  it prints exactly this number.
+
+There is another consequence, which is easy to miss.
+The blocks of a file do not need to be next to each other on the disk.
+Recall from \autoref{th:fragmentation} that external fragmentation can make it impossible to use the free memory.
+The theorem does not apply here:
+  if there are enough free blocks, then we can use them, no matter where they are.
+For \.{malloc} this trick wouldn't work, because programs expect addresses to be consecutive.
+(Fragmentation still has a cost.
+A disk with moving parts reads consecutive blocks much faster.
+Also, a list of consecutive blocks could be described briefly, by its beginning and its length.
+Newer file systems, such as ext4, do so.)
+
+\subsection{What Changed Since Linux~4.2?}\label{sec:kernel-changes}
+
+I compared the code from above with version~7.4.
+The physical layout of MINIX is the same, of course;
+  otherwise, old disks could not be read anymore.
+The data structures of the virtual file system have the same roles, but some fields were renamed.
+For example, instead of \.{d\_child} and \.{d\_subdirs} you will find \.{d\_sib} and \.{d\_children},
+  and instead of \.{iterate} you will find \.{iterate\_shared}.
+The biggest change is in how mounting works.
+The function \.{mount} disappeared from \.{struct file\_system\_type}.
+Its place was taken by \.{init\_fs\_context},
+  which prepares a description of what should be mounted.
+Then, \.{get\_tree\_bdev} does more or less what \.{mount\_bdev} used to do,
+  and it still calls \.{minix\_fill\_super}.
+
 \section{Tracking Free Space}
 
 After so much code, let us step back into idea-land.
@@ -249,7 +329,9 @@ What is specific to file systems is that allocation is done in big chunks.
 Yes, even a one-byte file occupies a whole block, which takes a few kilobytes.
 Because allocation is done in big chunks,
   file systems can use simpler methods of tracking free space.
-\todo{more explanations}
+All blocks have the same size, and any free block is as good as any other.
+So, there is nothing to split, nothing to glue, and there are no policies like first fit or best fit.
+All we need to remember is a set of block numbers.
 
 Consider a file system with $2^n$~data blocks, each holding $2^k$~bits.
 We can track if one of these data blocks is used with $1$~bit.
@@ -276,9 +358,164 @@ For example, by saying that the next block in it is block~$0$,
   which we have designated as the head of the list.
 
 
+\section{Memory in Front of the Disk}
+
+Disks are slow, compared to memory.
+So, the kernel does what we would expect after reading \cref{ch:caching}:
+  it keeps in memory the blocks that were used recently.
+This is called the \df{page cache}.
+To see its effect, the program \.{reread.c} creates a file of $256$~MiB, asks the kernel to forget it,
+  and then reads it twice.
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+& First time & Second time \\
+\midrule
+$4$~KiB from a random place & $47$~\textmu s & $1.3$~\textmu s \\
+the whole file, from beginning to end & $59$~ms & $22$~ms \\
+\bottomrule
+\end{tabular}
+\end{center}
+(I used Linux~7.0, an ext4 file system on an NVMe drive, and \.{gcc~-O2}.
+Each number is the median of five runs.)
+For random places, the page cache makes a big difference: more than $30$~times.
+For the whole file, it helps less than three times.
+Why?
+When a program reads a file in order, the kernel guesses what comes next,
+  and asks the disk for it in advance.
+This is \df{read-ahead}, and it is the same idea as prefetching.
+
+What about writes?
+Appending $4$~KiB to the file takes only $3$~\textmu s, which is far too fast for this disk.
+Indeed, \.{write} only copies the data into the page cache, and returns.
+The kernel will write to the disk later, when it finds it convenient.
+If the power fails in the meantime, then the data is lost, although \.{write} reported success.
+A program that cares can call \.{fsync}, which waits until the data is safely on the disk.
+I measured this, too: appending $4$~KiB and calling \.{fsync} takes about $600$~\textmu s,
+  which is $200$~times slower.
+Safety is not cheap.
+
+\section{Surviving Crashes}\label{sec:crash}
+
+There is a worse problem than losing the last few writes.
+Suppose we append one block to a file.
+In a file system like MINIX, we must write (at least) three blocks:
+  the \emph{bitmap}, to mark a block as used;
+  the \emph{inode}, to say that this block now belongs to the file;
+  and the \emph{data} itself.
+The disk writes one block at a time, and it may choose the order.
+What if the computer crashes in the middle?
+\begin{center}
+\begin{tabular}{@{}lp{9cm}@{}}
+\toprule
+Written before the crash & What we find afterwards \\
+\midrule
+nothing, or only data & the old file; nothing bad happened \\
+all three & the new file \\
+bitmap; or bitmap and data & the old file, but a block is lost: it is marked as used, and nobody uses it \\
+bitmap and inode & a file with garbage at its end; maybe a piece of a deleted file of somebody else \\
+inode; or inode and data & a file that uses a block marked as free, which will soon be given to another file, too \\
+\bottomrule
+\end{tabular}
+\end{center}
+The last two situations are really bad.
+
+We can't make the disk write three blocks at once.
+But, we can ask the disk to \df{flush};
+  that is, to finish all the writes from before the flush, before it starts any of those that come after.
+For example, we could write the data and the bitmap, flush, and only then write the inode.
+If you look at the table, you will see that the worst that can happen now is to lose a block.
+Lost blocks can be found by going through the whole disk, which is what the program \.{fsck} does.
+But, this takes a long time for a big disk.
+Also, other operations are more complicated than appending a block,
+  and finding a good order for their writes is more difficult.
+
+\subsection{Journaling}
+
+The trick used by most file systems today is to first write down what they intend to do.
+A part of the disk is reserved for this, and it is called the \df{journal}.
+One block of the journal is special: it is the \df{commit} block, which is either set or not set.
+To modify several blocks together, we do the following:
+\begin{enumerate}
+\item write the new content of all these blocks in the journal, and flush;
+\item set the commit block, and flush;
+\item write the new content of the blocks to their real places, and flush;
+\item clear the commit block, and flush.
+\end{enumerate}
+After a crash, we do the \df{recovery}, before anything else.
+If the commit block is not set, then there is nothing to do.
+If the commit block is set, then we do steps 3 and~4, taking the content from the journal.
+
+\begin{theorem}\label{th:journal}
+Suppose that writing one block is atomic, and that flushing works as described above.
+No matter when the computer crashes, after recovery either all the blocks have the old content,
+  or all the blocks have the new content.
+This is true even if the computer crashes again during recovery, any number of times.
+\end{theorem}
+\begin{proof}
+Look at the commit block, as it is on the disk after the crash.
+
+\emph{Not set.}
+There are two possibilities.
+If it was not set yet, then its flush from step~2 did not finish, so step~3 did not start.
+Thus, all the blocks have the old content.
+If it was already cleared, then step~4 started, so the flush from step~3 finished.
+Thus, all the blocks have the new content.
+In both cases, recovery changes nothing.
+
+\emph{Set.}
+Then, step~2 started, so the flush from step~1 finished.
+Thus, the journal contains the new content of all the blocks.
+We do not know which of the writes from step~3 were done, but we don't need to know:
+  recovery does all of them again.
+At the end, all the blocks have the new content.
+
+What if there is a crash during recovery?
+Recovery never writes in the journal, except for clearing the commit block, which it does last.
+So, after the second crash we are again in one of the situations from above.
+\end{proof}
+
+The proof uses the flushes from steps 1, 2, and~3.
+Are they really necessary, or is it only the proof that needs them?
+The program \.{crash.c} simulates appending a block, and tries \emph{all} possible crashes,
+  including those during recovery.
+It counts the different contents that the disk may have after a crash,
+  and checks what the recovery makes out of each of them.
+\begin{center}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& & \multicolumn{4}{c}{After recovery} \\ \cmidrule(l){3-6}
+Method & Crashes & Old & New & Lost block & Broken \\
+\midrule
+three writes, in any order & 8 & 2 & 1 & 2 & 3 \\
+data and bitmap, flush, inode & 5 & 2 & 1 & 2 & 0 \\
+journal & 17 & 8 & 9 & 0 & 0 \\
+journal, without the flush in step 1 & 42 & 12 & 9 & 8 & 13 \\
+journal, without the flush in step 2 & 23 & 9 & 9 & 2 & 3 \\
+journal, without the flush in step 3 & 23 & 9 & 9 & 2 & 3 \\
+\bottomrule
+\end{tabular}
+\end{center}
+So, all three are necessary.
+(What about the flush in step~4? See the exercises.)
+
+What did we simplify?
+First, everything is written twice, which is wasteful.
+By default, ext4 puts in the journal only blocks such as inodes and bitmaps;
+  the data goes directly to its real place, but before the commit block is set.
+Second, flushes are expensive, as we saw with \.{fsync}.
+So, real file systems put many operations together, and commit them all at once.
+Third, some disks have lied about flushing, in order to look faster.
+No proof can help you against that.
+
+MINIX has no journal.
+It only remembers whether it was unmounted properly,
+  and, if not, it recommends that you run \.{fsck}.
+
+
 \section{The Google File System}
 
-Last time, we also saw file systems that are distributed among many computers,
+In the previous chapter, we also saw file systems that are distributed among many computers,
   such as GFS (Google File System) and HDFS (Hadoop File System).
 Now we look at how GFS works.
 
@@ -356,7 +593,7 @@ GFS may even choose for each chunk a different order.
 Thus, you end up with a jumble of bytes from the two different write operations.
 This state of affairs is somehow considered tolerable,
   because users can use record append operations if they want better guarantees,
-  as we saw last time.
+  as we saw in the previous chapter.
 So, confusion about which byte should be at some position in a file is tolerable.
 But, confusion about which files \emph{exist} is a whole new level of wtf.
 And that's exactly what we would get
@@ -385,6 +622,7 @@ One thing to realise is that the master is there to perform a series of operatio
 So, we could create a log which is a list of all the operations performed.
 We can then replay this log, to recreate the master's state.
 This is the basic approach taken by GFS, with some optimisations.
+(Notice the similarity with journaling: first write down what you are doing.)
 
 If the log becomes too long, it might be impractical to replay it.
 Instead,
@@ -435,6 +673,23 @@ An efficient data structure for such dictionaries that can be made persistent,
   It tracks free space using the free list method.
   How many block addresses fit in one block?
 \item
+  $\blacktriangleright$
+  Consider the MINIX file system from \cref{sec:block-tree}.
+  Which entries of which blocks do we need to look at in order to find block number $100\,000$ of a file?
+  (The first block of the file has number~$0$.)
+\item
+  How big could a file be, according to the size of the tree, if blocks had $4$~KiB instead of $1$~KiB?
+\item
+  $\blacktriangleright$
+  \autoref{th:journal} does not mention the flush from step~4.
+  Suppose we use the same journal again, for another operation.
+  What could go wrong if step~4 does not flush?
+\item
+  Add to \.{crash.c} the method used by ext4: the data does not go in the journal,
+    but is written to its real place before the commit block is set.
+  Is it safe?
+  What if the data may be written \emph{after} the commit block is set?
+\item
   Which method for tracking free space in a file system would you use?
   Why?
   [Hint (not answer!): What happens to the free list when the file system fills up?]
@@ -456,6 +711,8 @@ An efficient data structure for such dictionaries that can be made persistent,
   and \.{fs/minix/*}
 \item[{[2]}]
   Ghemawat et al., \emph{The Google File System}, 2003
+\item[{[3]}]
+  Linux kernel, \.{Documentation/filesystems/ext4/journal.rst}
 \end{itemize}
 
 
