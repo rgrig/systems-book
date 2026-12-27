@@ -19,7 +19,7 @@ the command that repeats it.
 | 4 Caching | MIN, FIFO and LRU, monotone LRU | cache effects, order of visits | yes |
 | 5 Using files | model of copying | copying, printing | yes |
 | 6 Implementing files | file size, journaling | page cache, `fsync`, crashes | yes |
-| 7 Network basics | no | pigeons vs `curl` | partly |
+| 7 Network basics | links versus failures | pigeons vs `curl`, message size | yes |
 | 8 Network internals | routing, stop-and-wait | link failure, lossy channel | yes |
 | 9 Processes and threads | mutex, race, lock order | race, `fork`, mutex | yes |
 | 10 Schedulers | utilisation | context switch, fairness, affinity | yes |
@@ -62,10 +62,10 @@ excerpts compared with Linux 7.4.
 - [ ] P3: how ext4 describes consecutive blocks (extents) is mentioned, not explained.
 
 ### 7 Network basics
-- [ ] P1, measurement: redo the `curl` and `ping` numbers, which are from 2017 or earlier.
-- [ ] P1, measurement: throughput against message size on the loopback interface.
-- [ ] P1, proof: the relation between minimum cut and the number of link failures.
-- [ ] P2: say how to run `miniserver.c` and `miniclient.c`.
+Done on 2026-12-27: new measurements for DBLP, next to those from 2017; when latency matters
+and when bandwidth does; how many links a reliable network needs; how the size of messages
+affects TCP (`throughput.c`).
+- [ ] Old TODOs: draw the three pictures in TikZ.
 
 ### 8 Network internals
 Done on 2026-12-27: relaxation terminates; how fast distributed routing converges, with a
@@ -101,4 +101,4 @@ effect of affinity (`affinity.c`); how CFS and EEVDF really work.
 5. ~~Chapter 10~~
 6. ~~Chapter 6~~
 7. ~~Chapter 8~~
-8. Chapter 7.
+8. ~~Chapter 7~~

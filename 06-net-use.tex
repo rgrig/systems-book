@@ -2,9 +2,9 @@
 
 \section{Bandwidth and Latency}
 
-When using a network, there are two things we care about most: speed an reliability.
+When using a network, there are two things we care about most: speed and reliability.
 Speed is measured by two metrics, bandwidth and latency, which we discuss here.
-Reliability depends, too a large degree, on topology, which we will discuss later.
+Reliability depends, to a large degree, on topology, which we will discuss later.
 
 \df{Bandwidth} is the amount of information transmitted per unit time.
 \df{Latency} is the amount of time it takes for information to travel
@@ -50,7 +50,7 @@ With a latency on the order of thousands of seconds,
   that require interactivity, such as video-chats.
 
 Now, let us compare these numbers with those of the real Internet,
-  as seen on University of Kent's campus.
+  as seen around 2017 from the campus of the University of Kent.
 \begin{verbatim}
 rg@rg-2016:temp$ curl -o dblp.xml.gz http://dblp.uni-trier.de/xml/dblp.xml.gz
   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
@@ -88,6 +88,49 @@ If you think so,
   then imagine that instead of pigeons one uses trucks filled with hard drives.
 That is definitely \emph{not} an artificial example:
   Google `AWS Snowmobile'!
+(It was offered between 2016 and 2024.)
+
+What about today?
+In December~2026, I downloaded the same number of bytes from the same server, but from another place.
+It took $11$~seconds, so the bandwidth was $278\times10^6$~b/s.
+The pigeons still win, but barely.
+(To be fair, today they could carry much more than $2$~GiB.)
+The server does not answer to \.{ping} anymore,
+  but opening a TCP connection also takes one round trip: about $26$~ms.
+
+So, bandwidth improved almost $7$~times, but latency did not improve at all.
+My two measurements were done from different places, so don't read too much into them.
+Still, there is a good reason why latency is harder to improve.
+In an optical fibre, light travels at about $2\times10^8$~m/s.
+Thus, no matter how much money we spend, a message needs at least
+\[
+  \frac{300\,\rm km}{2\times10^8\,\rm m/s} = 1.5\,\rm ms
+\]
+to get from London to Paris by fibre.
+For bandwidth there is an easy trick, which is to use several fibres.
+Or several pigeons.
+
+\subsection*{Which one matters?}
+
+Suppose we need to send $S$~bits, over a connection with latency~$L$ and bandwidth~$B$.
+The last bit leaves after~$S/B$, and it needs~$L$ to arrive, so the total time is
+\begin{align}
+  T(S) = L + \frac{S}{B}
+  \label{eq:transfer-time}
+\end{align}
+For small messages, only latency matters; for big messages, only bandwidth matters.
+The border is where the two terms are equal, at $S=LB$.
+For example, for the Internet of 2017, as seen from Kent, this is about $45$~KB.
+For pigeons, it is about $300$~GB.
+
+When are pigeons faster than the Internet of 2017?
+Using~\eqref{eq:transfer-time}, we need
+\[
+  8640\,{\rm s} + \frac{S}{286\times10^6\,\rm b/s} < \frac{S}{41\times10^6\,\rm b/s}
+\]
+where we ignored the latency of the Internet.
+This gives $S > 52$~GB, more or less.
+So, use pigeons for your backups, but not for your emails.
 
 
 \section{Topology}
@@ -123,7 +166,44 @@ All these measures are rather abstract.
 That makes them applicable in a wide array of situations.
 And, such measures are surprisingly useful.
 For example,
-  the minimum cut gives a simple way to asses the reliability of a network.
+  the minimum cut gives a simple way to assess the reliability of a network.
+If the minimum cut is~$c$, then the network remains connected after any $c-1$~links fail,
+  but there are $c$~links whose failure would disconnect it.
+
+How much does it cost to have a reliable network?
+To connect $n$~nodes at all, we need at least $n-1$ links, as in the star.
+What if we want to survive failures?
+
+\begin{theorem}\label{th:min-cut}
+A network with $n\ge2$ nodes that remains connected after any $f$~links fail
+  has at least $(f+1)n/2$ links.
+\end{theorem}
+\begin{proof}
+Each node must have at least $f+1$~links.
+Otherwise, the failure of all the links of that node would isolate it, and there are at most~$f$ of them.
+If we add up the number of links of each node, we get at least $(f+1)n$.
+But, we counted each link twice, once for each end.
+\end{proof}
+
+For $f=1$, we need at least $n$~links.
+The ring has exactly~$n$, so it is as cheap as possible.
+It costs only one link more than the star.
+
+Is that extra link worth it?
+Suppose that each link fails with probability~$p$, independently of the others.
+The star is disconnected if at least one of its $n-1$ links fails;
+  the ring is disconnected if at least two of its $n$~links fail.
+Thus,
+\begin{align*}
+  \Pr(\text{star is disconnected}) &= 1-(1-p)^{n-1}
+\\
+  \Pr(\text{ring is disconnected}) &= 1-(1-p)^n - np(1-p)^{n-1}
+\end{align*}
+For $n=6$ and $p=0.01$, we get $4.9\%$ for the star, and $0.15\%$ for the ring.
+For one extra link, that's more than $30$~times better.
+On the other hand, the ring has a bigger diameter.
+(And we assumed that only links fail.
+If the center of the star fails, then nobody can talk to anybody.)
 
 \section{Packets and Layers}
 
@@ -148,7 +228,7 @@ The following picture illustrates how information is sent in the Internet.
 \includegraphics[width=.6\textwidth]{network-layers.jpg}
 \end{center}
 \todo{tikz}
-Let us look see what happens
+Let us see what happens
   when the user on the left wants to send a message to the user on the right.
 \begin{enumerate}
 \item
@@ -183,9 +263,13 @@ In short, the information flows as the dashed line shows.
 
 Why are there so many layers?
 Each of them has different responsibilities.
-\todo{Define layer/protocol.}
+A \df{protocol} is a set of rules on which the two sides agree:
+  what messages there are, what they mean, and who sends what and when.
+A \df{layer} is a group of protocols with similar responsibilities.
+A protocol in one layer uses the services of the layer below, without knowing how they are implemented.
+For example, a web browser doesn't need to know if you use a cable or not.
 
-Examples protocols within the link layer are WLAN and Ethernet.
+Examples of protocols within the link layer are WLAN and Ethernet.
 The main responsibility of the link layer is to transmit information physically.
 Two computers that are linked will exchange some packets that carry user messages,
   but also some packets that are necessary for coordinating how information
@@ -236,6 +320,7 @@ Both these guarantees are \emph{not} available with UDP (or IP).
 TCP achieves this by using sequence numbers and retransmissions.
 Because of these (especially because of retransmissions),
   TCP has poor latency, compared to UDP.
+(We will see how it works in \cref{sec:tcp}.)
 
 The most known protocol within the application layer is HTTP\null.
 Application protocols are not implemented in the operating system.
@@ -359,7 +444,8 @@ In line~2, we choose where to wait for connections:
   a computer may have multiple network interfaces,
   and even single network interfaces have several ports.
 In line~3, we choose how many clients can queue waiting for a connection;
-  if more clients try to connect, they will be summarily refused.
+  if more clients try to connect, they will be ignored or refused, depending on the operating system.
+(Linux ignores them. Then, the clients try again after a while.)
 In line~4, we obtain a connected socket,
   which is \emph{different} from the listening socket:
   we use \.{connected\_socket} as if it were a file, to communicate with the client;
@@ -369,6 +455,41 @@ At this point, both the client and the server can communicate
   using the functions \.{read} and \.{write},
   as if they would be interacting with an open file.
 See the accompanying \.{miniclient.c} and \.{miniserver.c}.
+To try them, start \.{./miniserver} in one terminal, and \.{./miniclient} in another one.
+Whatever you type in the second terminal appears in the first, after you press enter.
+To stop, press Ctrl+D\null.
+
+\subsection*{How fast is it?}
+
+If you look at \.{miniclient.c}, you will see that it calls \.{write} for each byte.
+Is this a good idea?
+The program \.{throughput.c} sends data over TCP, with various sizes for the buffer given to \.{write}.
+Both ends are on the same computer.
+So, there is no network, and we see only how fast the operating system is.
+\begin{center}
+\begin{tabular}{@{}rr@{}}
+\toprule
+Bytes per \.{write} & Bandwidth ($10^6$~b/s) \\
+\midrule
+$1$ & $18$ \\
+$16$ & $304$ \\
+$256$ & $7241$ \\
+$4096$ & $47657$ \\
+$65536$ & $81495$ \\
+$1048576$ & $123957$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(I used Linux~7.0 on an Intel i7-1260P, and \.{gcc~-O2}.
+Each number is the median of five runs.)
+Writing byte by byte is slower than the Internet connection from above!
+The reason is the same as for files (\cref{ch:04-file-use}): each system call has a fixed cost.
+For small messages, a call to \.{write} takes about $0.4$~\textmu s, no matter how many bytes we give it.
+
+What about latency?
+If one side sends a byte, and the other side sends it back, then the round trip takes about $6$~\textmu s.
+The round trip to the DBLP server takes $4000$~times longer.
+So, for one small message, it is the network that is slow, and not the operating system.
 
 
 \section{Exercises}
@@ -377,6 +498,23 @@ See the accompanying \.{miniclient.c} and \.{miniserver.c}.
 \item
   $\blacktriangleright$
   What is a \emph{socket}?
+\item
+  $\blacktriangleright$
+  Compute the bandwidth and the latency from your computer to some server, as we did for DBLP\null.
+  For which sizes would you use pigeons?
+  How does the answer change if each pigeon carries $1$~TB?
+\item
+  $\blacktriangleright$
+  What are the diameter and the minimum cut of a network with $n$~nodes
+    in which there is a link between any two nodes?
+  How many links does it have?
+  Compare with \autoref{th:min-cut}.
+\item
+  For each even $n\ge4$, find a network with $n$~nodes and $3n/2$ links that survives the failure of any two links.
+\item
+  $\blacktriangleright$
+  Modify \.{miniclient.c} so that it does not call \.{write} for each byte.
+  What do you need to be careful about, if a human types the input?
 \item
   Look at Java's implementation of
     \.{java.net.Socket} and \.{java.net.DatagramSocket}.

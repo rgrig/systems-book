@@ -17,7 +17,7 @@ int main() {
   struct sockaddr_in address = {
     .sin_family = AF_INET,
     .sin_port = htons(12345),
-    .sin_addr = htonl(INADDR_ANY)
+    .sin_addr.s_addr = htonl(INADDR_ANY)
   };
   error = bind(listening_socket, (struct sockaddr *) &address, sizeof address);
   if (error != 0) {

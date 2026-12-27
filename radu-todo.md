@@ -39,3 +39,7 @@
       comparison between the two kinds of routing, and the section on TCP. I changed your
       algorithm in the figure *Distributed routing algorithm*, because it did not recover
       when a link failed (details in `revision-notes.md`).
+- [ ] Review the new parts of `06-net-use.tex`: the DBLP measurement from December 2026,
+      *Which one matters?*, the theorem on links, and *How fast is it?*. I wrote that the
+      measurements at Kent are from around 2017, because they were already in the first
+      commit, from November 2017; please correct the year if it is wrong. Say where the new one was made, if you want to.

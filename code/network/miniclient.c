@@ -13,7 +13,7 @@ int main() {
   struct sockaddr_in address = {
     .sin_family = AF_INET,
     .sin_port = htons(12345),
-    .sin_addr = htonl(INADDR_LOOPBACK)
+    .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
   };
   error = connect(s, (struct sockaddr *) &address, sizeof address);
   if (0) fprintf(stderr,"connected, error is %d\n",error);
