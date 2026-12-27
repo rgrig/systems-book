@@ -749,7 +749,10 @@ A program that uses \.{malloc} doesn't have this luxury.
 
 \begin{enumerate}
 \item
-  Skim through `\.{man 2 mmap}'.
+  Make a file with $10$~bytes, and map $8192$~bytes of it with \.{mmap}.
+  What do you expect to happen when you read \.{p[5]}, \.{p[100]}, and \.{p[5000]}?
+  Try it.
+  Does `\.{man 2 mmap}' agree with what you see?
 \item
   $\blacktriangleright$
   The text says that keeping a list of (virtual address, physical address) pairs
@@ -772,13 +775,19 @@ A program that uses \.{malloc} doesn't have this luxury.
   Can you see from the numbers that there is a second level, which is bigger and slower?
 \item
   What is the page size on your computer?
-  [Hint: See `\.{man 2 getpagesize}'.]
+  Find it by an experiment, without asking the operating system.
+  Then ask, to check your answer.
+  [Hint: Write to one byte in every~$s$, and count page faults, as in \.{touch.c}.
+  For which~$s$ does the number of faults start to decrease?
+  To ask, see `\.{man 2 getpagesize}'.]
 \item
   $\blacktriangleright$
-  The virtual memory subsystem of the operating system
-    implements a mechanism called COW: copy-on-write.
-  Can you guess from the name what it does?
-  If not, can you google it?
+  A program maps the same file twice, once with \.{MAP\_SHARED} and once with \.{MAP\_PRIVATE}.
+  Then it writes three times to the same page: through the shared mapping, through the private one,
+    and again through the shared one.
+  After each write, does the other mapping see the change?
+  Predict, using what you know about copy-on-write, and then try it.
+  Which of your three observations are guaranteed by `\.{man 2 mmap}'?
 \item
   The Linux kernel has a \.{vm\_area\_struct}
     for each mapped area within a virtual address space.

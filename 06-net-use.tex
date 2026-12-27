@@ -565,7 +565,11 @@ So, for one small message, it is the network that is slow, and not the operating
   Look at Java's implementation of
     \.{java.net.Socket} and \.{java.net.DatagramSocket}.
 \item
-  Look at `\.{man getaddrinfo}'.
+  The function \.{getaddrinfo} finds the address that corresponds to a name; see \.{dns.c} for an example.
+  How long does it take, compared to a round trip to the server with that name?
+  And what if you call it again, with the same name?
+  Predict, and then measure.
+  Who remembered the answer?
 \end{enumerate}
 
 % vim:spell:spelllang=en_gb:

@@ -652,7 +652,13 @@ If you want to know more, go and read the book of Richard Jones and his coauthor
 \begin{enumerate}
 \item
   $\blacktriangleright$
-  Run `\.{man malloc}', and read.
+  Call \.{malloc(1)} twice.
+  How far apart do you expect the two blocks to be?
+  Try it.
+  Then try with \.{malloc(24)}, and with \.{malloc(25)}.
+  Can you explain the numbers?
+  [Hint: `\.{man malloc}' says something about alignment.
+  And, \.{free} must somehow know the size of the block.]
 \item
   Look at the code example that uses \.{malloc} and \.{free}.
   Can you explain what each statement does?
@@ -677,7 +683,11 @@ If you want to know more, go and read the book of Richard Jones and his coauthor
   To get a new arena, you use \.{mmap};
   to enlarge an arena, you use \.{sbrk}.
   (Both operations may fail.)
-  Take a look at \.{man~sbrk} and at \.{man mmap}.
+  Call \.{malloc(100)} ten thousand times, and then \.{malloc(1<{}<20)} once.
+  Which of the two makes the first arena grow, and by how much?
+  Predict, and then check.
+  [Hint: \.{sbrk(0)} returns the end of the arena.
+  Compile with \.{-O0}, because otherwise the compiler may remove calls to \.{malloc} whose result is not used.]
 \item
   $\blacktriangleright$
   If we want to enforce that all arrows of a free list point to the right,

@@ -50,3 +50,7 @@
       them; delete them if you like the new figures.
 - [ ] `09-schedulers.tex` had a TODO asking whether the section on round robin should be
       non-optional. Nothing marks it as optional now, so I removed the TODO.
+- [ ] Look at the exercises that replaced "read this man page" (all chapters except 4 and 11).
+      They ask the reader to predict, try, and explain. Most man pages remain, as hints. The
+      copy-on-write exercise in `02-virtual-memory.tex` was also replaced, because the
+      chapter now explains the mechanism. The originals are at commit `efe392f`.

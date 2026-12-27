@@ -843,13 +843,21 @@ This is called \df{congestion control}, and without it the Internet would not wo
   \.{traceroute},
   \.{wget},
   \.{whois}.
-  Install them, and look at their \.{man} pages.
+  Pick a website that is hosted far away from you.
+  Which of these tools tells you its IP address?
+  Which tells you how many routers there are on the way?
+  And which tells you who owns the address?
+  Now guess where the server is, use the speed of light in fibre to predict the round trip time, and measure it.
+  If the time you measure is \emph{smaller} than your prediction, what does that say about your guess?
 \item
   $\blacktriangleright$
   To observe network traffic, install and play with \.{wireshark}.
 \item
   To see all the network interfaces on your system,
     run `\.{ip link}'.
+  Which one do you expect to be used when your computer sends a packet to its own address?
+  (I don't mean $127.0.0.1$, but the address by which others know your computer.)
+  Check with `\.{ip route get}'.
 \item
   To see which servers and on which ports are running on your computer,
     run `\.{nmap 127.0.0.1}'.

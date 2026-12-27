@@ -404,18 +404,27 @@ Finally, in \cref{ch:web-server}, we put everything together in a small web serv
 \item What is POSIX?
 \item
   $\blacktriangleright$
-  Get familiar with the command \.{man}, including its \.{-k} option.
+  Run `\.{man printf}'.
+  You will probably \emph{not} see the documentation of the C~function.
+  Why? How do you find the one for the C~function?
+  [Hint: See `\.{man man}', including what it says about the option \.{-k}.]
 \item
   $\blacktriangleright$
   Read `\href{http://blog.codinghorror.com/understanding-user-and-kernel-mode/}{Understanding User and Kernel Mode}'.
 \item
   $\blacktriangleright$
-  Run `\.{man syscalls}' to see which system calls are available on your computer.
-  Sample a few of them, and look at their \.{man}ual pages;
-  for example, run
-    `\.{man chdir}',
-    `\.{man kill}',
-    and so on.
+  How many system calls does your `hello world' program make?
+  Guess, and then run it with \.{strace}.
+  Which of them prints the message?
+  Pick a few of the others, and find out what they are for.
+  Does the answer change if you compile with \.{-static}?
+  [Hint: See `\.{man syscalls}' for a list, and, for example, `\.{man 2 openat}' for one of them.]
+\item
+  $\blacktriangleright$
+  How much slower is a system call than a function call?
+  Guess, and then measure.
+  [Hint: The system call \.{getppid} does almost no work.
+  Make sure the compiler does not remove your function call.]
 %\item
 %  $\blacktriangleright$
 %  Study the \href{http://www.ibm.com/developerworks/linux/library/l-linux-kernel/}%

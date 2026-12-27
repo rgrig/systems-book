@@ -610,12 +610,25 @@ For example, HDFS, which is an open source file system similar to GFS,
   $\blacktriangleright$
   What is an absolute path of~\tikz{\node[c,fill=blue]{};}?
 \item
-  Read `\.{man path\_resolution}'.
+  Run `\.{mkdir -p d/e}', and then `\.{ln -s d/e s}'.
+  What do you expect `\.{ls s/..}' to list?
+  And where do you expect `\.{cd s/..}' to take you?
+  Try both.
+  Who is right?
+  [Hint: See `\.{man path\_resolution}', and the option \.{-P} in `\.{help cd}'.]
 \item
   The file system tree is actually a directed graph.
-  Read about file system links (hard and soft).
+  You can add edges with \.{ln} (hard links) and with \.{ln -s} (soft links).
+  Make a file~\.{f}, a hard link~\.{h} to it, and a soft link~\.{l} to it.
+  Then delete~\.{f}.
+  What do you expect to see if you \.{cat} the files \.{h} and~\.{l}?
+  And what if you now make a new file called~\.{f}?
 \item
-  Read `\.{man mount}'.
+  How long does it take to move a file of $500$~MB to another directory?
+  And how long does it take to move it to \.{/dev/shm}?
+  Predict, measure, and explain.
+  (Make sure you have enough free memory.)
+  [Hint: Run `\.{df . /dev/shm}'.]
 \item
   $\blacktriangleright$
   In the model~\eqref{eq:copy-model}, what buffer size is needed on your computer
@@ -629,7 +642,9 @@ For example, HDFS, which is an open source file system similar to GFS,
 \item
   Which command is used to change the owner of a file?
   Which command is used to change the group of a file?
-  [Hint: Google.]
+  Can you give one of your files to another user?
+  Why do you think it is so?
+  [Hint: Just try it.]
 \item
   Which of the \.{rwx} permissions on a directory \.{foo}
     are needed to be able to change the current directory
@@ -663,8 +678,9 @@ For example, HDFS, which is an open source file system similar to GFS,
 \item
   On Linux, you can see which files are open using the \.{lsof} command.
   How many files are open on your system right now?
-  Run \.{man lsof}, search for `\.{TYPE}',
-    to see how many types of files there are.
+  How many can one process open?
+  Write a program that opens the same file again and again, without closing it, and see when it fails.
+  Why isn't the answer exactly the one given by `\.{ulimit -n}'?
 \item
   $\blacktriangleright$
   What is a file handle?
@@ -673,11 +689,19 @@ For example, HDFS, which is an open source file system similar to GFS,
 \item
   Another interesting operation on regular files is seeking.
   Read about it by running \.{man lseek}.
+  Now, suppose a program opens a file, calls \.{fork}, and then each of the two processes reads $10$~bytes.
+  Do they get the same bytes?
+  What if each process opens the file by itself, after the \.{fork}?
+  Predict, and then try it.
 \item
   Implement \.{counter.c} using asynchronous I/O multiplexing.
   What extra complication arises?
 \item
-  Read `\.{man select\_tut}'.
+  We said that \.{select} returns when some file descriptor is ready.
+  Is a pipe ready if its other end was closed?
+  Make a program that calls \.{select} and \.{read} in a loop, on such a pipe, but ignores that \.{read} returns~$0$.
+  What do you expect \.{top} to say about this program?
+  [Hint: Compare with what `\.{man select\_tut}' recommends.]
 \item
   In which situation would you use synchronous I/O multiplexing?
 \item

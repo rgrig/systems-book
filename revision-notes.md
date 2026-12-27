@@ -93,7 +93,6 @@ Smaller ones, found along the way:
   (`counter.c`, and the snippet in Ch. 5), reading from all children (`procs.c`), and
   10 repetitions after a warm-up pass instead of 1000 (`p3.c`).
 - "Lecture", "module", "last time", and references to Kent should go.
-- Many exercises are "read this man page". Prefer predict, measure, explain.
 
 ## Proposed order
 

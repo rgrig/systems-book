@@ -635,10 +635,21 @@ Unlike condition variables, semaphores do remember:
   \autoref{th:lock-order} speaks only about mutexes.
   Find a program that has just one mutex and one condition variable, and gets stuck.
 \item
-  Read `\.{man mq\_overview}'.
+  A process writes \.{ab} to a pipe, and then it writes \.{cd}.
+  After that, another process asks to read $10$~bytes.
+  How many bytes does it get?
+  What if they use a message queue instead of a pipe?
+  Predict, and then try it.
+  [Hint: See `\.{man mq\_overview}'.]
 \item
-  Read `\.{man pthreads}'.
   Which other synchronisation primitives are there available in pthreads?
+  [Hint: See `\.{man pthreads}'.]
+  One of them is the spinlock: a thread that waits for it does not sleep, but tries again and again.
+  Take a program in which several threads increment a counter millions of times, under a mutex,
+    and replace the mutex by a spinlock.
+  When do you expect it to be faster, and when slower?
+  Measure with one thread, with two threads on two cores, and with eight threads on one core.
+  [Hint: To choose the cores, use \.{taskset}.]
 \end{enumerate}
 
 

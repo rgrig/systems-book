@@ -677,7 +677,10 @@ The chain takes only a bit more than $80$~ms, because $L$ is much smaller than $
 \item
   $\blacktriangleright$
   Most of the information in \.{inode}s is readily available via the command \.{stat}.
-  Read `\.{man stat}'.
+  Make a file of $1$~GiB by running `\.{truncate -s 1G big}'.
+  How many blocks do you expect it to use?
+  How many after you write one byte at its very end?
+  Check with \.{stat}, and explain using what you know about how blocks are found.
 \item
   $\blacktriangleright$
   What is an \.{inode}?
@@ -688,7 +691,11 @@ The chain takes only a bit more than $80$~ms, because $L$ is much smaller than $
     it must be that the virtual file system interacts with the virtual memory.
   How does this interaction work?
 \item
-  Read `\.{man mount}'.
+  Run `\.{ls -id / /proc /sys /dev/shm}' to see the numbers of some \.{inode}s.
+  Are they all different?
+  How come the kernel does not confuse them?
+  Based on this, do you expect to be able to make a hard link from \.{/dev/shm} to a file in your home directory?
+  Try it.
 \item
   $\blacktriangleright$
   Consider a file system with $10^6$~blocks, each of $1024$~bytes:

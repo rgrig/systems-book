@@ -694,9 +694,12 @@ If threads work mostly on their own data, then you want as many cores as possibl
   Why does this matter?
   [Hint: Where in memory is \.{thread\_count}?]
 \item
-  Look at `\.{man sched\_setscheduler}'
-    to see which schedulers are available in Linux,
-  and how to choose them.
+  Linux has several schedulers, or \emph{policies}, and you can choose one for each thread;
+    see `\.{man sched\_setscheduler}'.
+  Run `\.{./share 1 0}' and `\.{chrt -{}-idle 0 ./share 1 0}' at the same time.
+  How do you expect them to share the core?
+  What if you use `\.{nice -n 19}' instead of `\.{chrt -{}-idle 0}'?
+  And what if the program with low priority runs alone?
 \end{enumerate}
 
 \section{Notes}
