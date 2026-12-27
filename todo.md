@@ -14,7 +14,7 @@ the command that repeats it.
 | Chapter | Proof | Measurement | Says what is simplified |
 |---|---|---|---|
 | 1 Introduction | not needed | not needed | not needed |
-| 2 Dynamic memory | no | no | partly |
+| 2 Dynamic memory | gluing, fragmentation, free blocks | memory, time | yes |
 | 3 Virtual memory | Clock cost | first touch, replacement | partly |
 | 4 Caching | MIN, FIFO and LRU, monotone LRU | cache effects, order of visits | yes |
 | 5 Using files | model of copying | copying, printing | yes |
@@ -28,13 +28,11 @@ the command that repeats it.
 ## By chapter
 
 ### 2 Dynamic memory
-- [ ] P1, proof: after `free` with gluing, no two free blocks touch. Same for buddies.
-- [ ] P1, measurement: fragmentation of first fit, best fit, and buddy on random
-      sequences of `malloc` and `free`. This also settles the claim that the buddy system
-      "tends to have much lower external fragmentation", which the example contradicts.
-- [ ] P2: `p2.c` implements first fit; add best fit and buddy.
-- [ ] P3: compare with what glibc does (bins, `mmap` for big blocks, threads). Say that
-      requiring a block of size n+3 rejects exact fits, and why we accept that.
+Done on 2026-12-27: proof that free blocks do not touch, Knuth's argument that there are
+half as many free blocks as used ones, and that no policy avoids fragmentation;
+measurements of memory and time (`fit.c`); a comparison with glibc.
+- [ ] Why does best fit lose to first fit for skewed sizes? The text says we don't know.
+- [ ] P2: use sizes and lifetimes recorded from a real program, rather than random ones.
 
 ### 3 Virtual memory
 - [ ] P1, measurement: the cost of a TLB miss (one access per page, more and more pages).
@@ -106,4 +104,5 @@ for the mutex, the worst race, and lock ordering; `while` around condition varia
 1. ~~Chapter 9~~
 2. ~~Chapter 5~~
 3. ~~Chapter 4~~
-4. Chapters 2, 10, 6, 8, 7.
+4. ~~Chapter 2~~
+5. Chapters 10, 6, 8, 7.

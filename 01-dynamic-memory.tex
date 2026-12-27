@@ -28,7 +28,7 @@ The functions \.{malloc} and \.{free} are typically implemented in user space;
 Nevertheless, we will study them because
   (1)~they are part of POSIX,
   (2)~they are simple, and
-  (3)~similar ideas are used in later lectures.
+  (3)~similar ideas are used in later chapters.
 If your preferred language is Java,
   then think of \.{x=(T*)malloc(sizeof(T) * n)} as C's counterpart of \.{x=new T[n]}:
   that's how we allocate memory for $n$~objects of type~$T$.
@@ -159,8 +159,26 @@ First fit, next fit, best fit and their cousins suffer
   1 - \frac{\text{biggest available block}}{\text{total free memory}}
 \]
 
+Can we find a clever policy that avoids external fragmentation?
+Not if blocks must stay where they are.
+
+\begin{theorem}\label{th:fragmentation}
+Consider a memory with $M$~cells, where $M$~is even,
+  and any policy that never moves a block after allocating it.
+There is a sequence of calls after which half of the memory is free,
+  but $\.{malloc}(2)$ fails.
+\end{theorem}
+\begin{proof}
+Call $\.{malloc}(1)$ until the memory is full.
+No matter what the policy is, each cell is now a block.
+Then, free all the blocks at odd addresses.
+Half of the memory is free, but no two free cells are next to each other.
+\end{proof}
+
+So, all we can hope for is a policy that works well for the programs that people actually write.
+
 The next policy, (binary) \emph{buddy system},
-  tends to have much lower external fragmentation.
+  tends to have fewer free blocks lying around, but it pays for this in another way.
 The buddy system works when the size of the memory is a power of two,
   and it allocates only blocks whose size is a power of two and are aligned.
 For example, if the memory has size $2^4$,
@@ -202,6 +220,7 @@ $\.{free}(0)$ & & \T{\mem{15}\fre08\use{8}{12}\fre{12}{16}} & $0.33$ & $0.33$\\
 \end{center}
 It turns out that in this particular example
   the external fragmentation is not smaller than for first fit.
+(One small example doesn't prove much, so we'll do a bigger experiment in \cref{sec:malloc-measure}.)
 In addition, we also have \emph{internal fragmentation}:
   there is more allocated memory than was requested.
 For example, if $3$~cells are requested, then $4$~are allocated,
@@ -253,7 +272,6 @@ In particular,
   because you don't.
 
 The data structure used most often to solve this problem is a free list.
-\todo{def segregated lists}
 We will take a look at its structure, and then we'll revisit the policies we saw.
 The presentation makes the simplifying assumption
   that each array cell holds an address.
@@ -353,6 +371,8 @@ Of course, we need to satisfy the constraints we have on the sizes of blocks:
 We satisfy the first constraint by requesting users to call $\.{malloc}(n)$
   only with $n\ge1$.
 We satisfy the second constraint by finding a free block of size $m\ge n+3$.
+(This is a bit wasteful: a block of size $n+1$ would be a perfect fit, but we refuse to use it.
+In exchange, there is no special case to handle.)
 The \df{first fit} strategy finds the first block in the free list
   whose size is at least $n+3$.
 The \df{best fit} strategy finds the smallest block in the free list
@@ -377,7 +397,7 @@ Then we can insert the freed block in the free list in its proper place.
 There are two other reasons for keeping all arrows pointing right:
   (1)~it makes the traversal of the list more cache friendly, and
   (2)~it simplifies gluing free blocks.
-We will speak about caches in the next lecture.
+We will speak about caches in \cref{ch:caching}.
 Now, let us speak about gluing blocks.
 
 Why would we ever need to glue blocks?
@@ -392,11 +412,50 @@ To counteract such external fragmentation,
   we glue free blocks that touch each-other.
 In other words, we enforce the invariant that free blocks cannot touch.
 
+It is enough to look at the two neighbours in the free list.
+Why?
+Suppose that the invariant holds, and that we free block~$b$.
+Let $a$ and~$c$ be the free blocks that sandwich~$b$.
+Since the arrows point to the right, there is no other free block between $a$ and~$c$,
+  so these are the only ones that $b$~could touch.
+If it does touch them, then we glue.
+The result cannot touch yet another free block,
+  because that block would have touched $a$ or~$c$ already before the call.
+What about \.{malloc}?
+It cuts the used block from the left side of a free block.
+What remains is smaller, so it touches nothing new.
+
+\subsubsection*{How many free blocks are there?}
+
+The invariant tells us that between two free blocks there is at least one used block.
+So, if there are $u$~used blocks, then there are at most $u+1$ free blocks.
+But, how many should we expect?
+There is a nice argument, due to Knuth \citep[Section~2.5]{taocp}, which says that the answer is about~$u/2$.
+It is not quite a proof, because it assumes that the program runs for a long time,
+  that $u$ stays about the same,
+  and that each used block is equally likely to be the next one freed.
+
+Let $A$, $B$, and $C$ be the number of used blocks that touch, respectively, two, one, and zero free blocks.
+How does the number~$f$ of free blocks change?
+A call to \.{malloc} does not change it, because we always leave something of the free block.
+A call to \.{free} decreases it by~$1$ for a block of the first kind, because of the two gluings;
+  leaves it the same for the second kind;
+  and increases it by~$1$ for the third kind.
+If $f$ neither grows nor shrinks in the long run, then the first and the third kind must be equally frequent: $A\approx C$.
+On the other hand, each free block touches two used blocks (except maybe at the ends of the memory),
+  so $2f\approx 2A+B$.
+Putting these together,
+\[
+  2f \;\approx\; 2A+B \;\approx\; A+B+C \;=\; u
+\]
+Notice what is missing: the argument does not care how big the blocks are,
+  nor whether we use first fit or best fit.
+
 \smallskip
 Observe that \.{malloc} and \.{free} are rather complicated.
 They are not constant time operations, as most developers assume.
 You can find a C implementation for first fit, as described above,
-  in the accompanying code.
+  in the accompanying \.{p2.c}.
 
 \subsection{Buddy System}
 
@@ -414,6 +473,107 @@ Similarly, when gluing two buddies of order~$k$,
   we need to appropriately update the free lists $k$~and~$k+1$.
 For each free list,
   we typically enforce the same invariants that we had for first-fit and best-fit.
+
+How do we know if the buddy of a block is free?
+The buddy of the block of size~$2^k$ at address~$j$ is easy to find:
+  its address is~$j$ with the $k$th bit flipped.
+Some block, used or free, must start there.
+So, if the first cell of each block tells us the order of the block and whether it is free,
+  then we just look.
+If the buddy is free and has the same order, then we glue, and repeat with the bigger block.
+We stop when the buddy is not free (or was split),
+  which is why there are never two free buddies.
+
+\section{Measurements}\label{sec:malloc-measure}
+
+Which policy should we use?
+The program \.{fit.c} implements first fit, best fit, and the buddy system.
+All the bookkeeping is done inside the array, as described above.
+
+\subsection*{How much memory is wasted?}
+
+Let us be as demanding as possible.
+The memory has $2^{16}$~cells.
+We call \.{malloc} with random sizes until it fails.
+Then we free random blocks until it succeeds, and so on.
+Each time \.{malloc} fails, we look at how the memory is used.
+On average, this is what we see:
+\begin{center}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Sizes & Policy & Requested & Overhead & Free & Free/used blocks \\
+\midrule
+uniform & first fit & $88\%$ & $2\%$ & $10\%$ & $0.50$ \\
+ & best fit & $91\%$ & $2\%$ & $7\%$ & $0.50$ \\
+ & buddy & $66\%$ & $32\%$ & $2\%$ & $0.04$ \\
+\midrule
+skewed & first fit & $83\%$ & $1\%$ & $16\%$ & $0.50$ \\
+ & best fit & $78\%$ & $1\%$ & $21\%$ & $0.50$ \\
+ & buddy & $66\%$ & $23\%$ & $11\%$ & $0.19$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Uniform sizes are between $1$ and~$100$, all equally likely.
+Skewed sizes are between $1$ and~$1024$, but small ones are much more likely.
+`Requested' is the part of the memory that the user asked for and can use.
+`Overhead' is the cell with the size of the block and, for buddies, the rounding up to a power of two.
+
+First, look at the last column.
+For first fit and best fit, Knuth's argument is right on the spot, although its assumptions are idealised.
+
+Second, the buddy system does leave less memory in free blocks.
+However, it loses much more by rounding up.
+In both cases, only two thirds of the memory is useful.
+
+Third, best fit is not always the best.
+It wins for uniform sizes, but it loses for skewed sizes.
+(I do not know a simple explanation.)
+The name of an algorithm is not an argument.
+
+Finally, you may wonder why I don't show the external fragmentation, as we defined it.
+I did measure it: it is at least $0.90$ in all six rows.
+We only look when \.{malloc} fails, and then it is almost certain that the free memory is in small pieces.
+The definition tells us that the pieces are small, but not how much memory is in them.
+
+\subsection*{How long does it take?}
+
+Now let us keep the number of used blocks constant:
+  we repeatedly free a random block and allocate a new one, with uniform sizes.
+This time there is plenty of memory.
+Here is the time in nanoseconds for one \.{free} together with one \.{malloc}:
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Used blocks & First fit & Best fit & Buddy & \.{glibc} \\
+\midrule
+$100$ & $121$ & $214$ & $27$ & $8$ \\
+$1000$ & $967$ & $1569$ & $31$ & $10$ \\
+$10000$ & $19233$ & $31757$ & $37$ & $13$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(I used \.{gcc~-O2} and one core of an Intel i7-1260P, with Linux~7.0.
+Each number is the median of three runs.)
+
+For first fit and best fit, the time grows with the number of blocks.
+We can say more.
+With $u$~used blocks, there are about $u/2$ free blocks.
+Best fit looks at all of them for \.{malloc}, and at half of them, on average, for \.{free}.
+In total, that's $\frac{3}{4}u$ blocks visited.
+The program counts them, and for $u=10000$ it reports $7500$.
+
+The buddy system is much faster, because it has many short lists instead of a long one.
+So, there is a trade-off between time and space.
+
+The last column is the real \.{malloc} of my computer, for the same sequence of sizes.
+How can it be so fast?
+Its main idea is similar to that of the buddy system:
+  there are separate free lists for blocks of different sizes, called \df{segregated lists}.
+Unlike in the buddy system, the sizes need not be powers of two, so less memory is lost by rounding.
+Moreover, each thread has its own small stock of recently freed blocks,
+  which can be reused without gluing, and without any coordination with the other threads.
+Blocks that are really big ($128$~KiB or more, unless configured otherwise)
+  are not taken from the array at all, but requested directly from the operating system, using \.{mmap}.
 
 \section{Garbage Collection}
 
@@ -470,6 +630,7 @@ In other words, the garbage collector gets to move objects around in memory,
   without the programmer ever knowing that this happens!
 In the \emph{compaction} phase,
   the garbage collector moves objects so they occupy a contiguous region of memory.
+This is how one escapes from \autoref{th:fragmentation}, which is only about blocks that do not move.
 
 Finally, programmers do need to know how their garbage collector works,
   occasionally.
@@ -483,8 +644,7 @@ So, occasionally, programmers may need to explicitly choose
   which garbage collector to use.
 
 This was quite enough about garbage collection.
-If you want to know more, go and ask Richard Jones.
-You are lucky to have him in Canterbury --
+If you want to know more, go and read the book of Richard Jones and his coauthors \citep{book-gc} --
   he is {\bf the} garbage collection person.
 
 \section{Exercises}
@@ -527,6 +687,20 @@ You are lucky to have him in Canterbury --
   Can you handle the latter case by initialising the array with some special blocks?
 \item
   Implement best-fit memory allocation, in C\null.
+  (You can find a solution in \.{fit.c}, but try it on your own first.
+  The same goes for the buddy system, below.)
+\item
+  $\blacktriangleright$
+  We refuse to use a free block of size $n+1$ or $n+2$ for $\.{malloc}(n)$.
+  How would you handle these cases?
+  How does the argument for $f\approx u/2$ change?
+  Will there be more free blocks, or fewer?
+  Modify \.{fit.c} to check your prediction.
+\item
+  In our experiments, each used block was equally likely to be freed next.
+  In many programs, the blocks allocated last are the first to be freed.
+  What do you expect to happen with the number of free blocks?
+  Modify \.{fit.c} to check your prediction.
 \item
   Download the source code of \.{glibc},
     the {\bf G}NU implementation of the standard {\bf lib}rary of {\bf C}.

@@ -23,3 +23,8 @@
 - [ ] Review the proofs in `03-caching.tex`. I replaced your proof that MIN is optimal, and
       its figure, by a shorter case analysis; and your two lemmas on LRU by one. If you
       prefer the originals, they are in the git history, at commit `b1f0dbd`.
+- [ ] Review the new parts of `01-dynamic-memory.tex`: the theorem on fragmentation, *How many
+      free blocks are there?*, and the section *Measurements*. Check Knuth's argument (the
+      "fifty-percent rule") against your copy of TAOCP; I cited it from memory.
+- [ ] The garbage collection section no longer says that readers are lucky to have Richard
+      Jones in Canterbury. It cites the *Garbage Collection Handbook* (2011) instead.

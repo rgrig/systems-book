@@ -77,10 +77,6 @@ Smaller ones, found along the way:
 
 ## Still to check
 
-- Ch. 2 says that the buddy system "tends to have much lower external fragmentation".
-  The chapter's own example does not show it. Needs a source, a measurement, or a
-  weaker claim.
-- Ch. 2: requiring a free block of size at least n+3 rejects exact fits.
 - Ch. 10: "schedulable if and only if total utilisation is at most N" needs its
   assumptions stated.
 - Kernel code was written against Linux 4.x and has not been compared with a current
