@@ -140,9 +140,15 @@ The most important property of a network is its \df{topology}:
   which computers can communicate directly.
 The following figure shows two simple topologies: a ring and a star.
 \begin{center}
-\includegraphics[width=0.6\textwidth]{ring-star.jpg}
+\begin{tikzpicture}[every node/.style={draw,circle,inner sep=2.5pt},thick]
+\foreach \i in {0,...,5} \node (r\i) at (60*\i:1.3) {};
+\foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/0} \draw (r\i) -- (r\j);
+\begin{scope}[xshift=5cm]
+  \node (c) at (0,0) {};
+  \foreach \i in {0,...,4} { \node (s\i) at (90+72*\i:1.3) {}; \draw (c) -- (s\i); }
+\end{scope}
+\end{tikzpicture}
 \end{center}
-\todo{tikz drawing}
 In both cases, we have 6~network nodes (the circles).
 In the ring on the left, there are 6~network links;
 in the star on the right, there are 5~network links.
@@ -225,9 +231,16 @@ But, computer networks are more complicated than the mail system,
   because they put envelopes in envelopes in envelopes \dots
 The following picture illustrates how information is sent in the Internet.
 \begin{center}
-\includegraphics[width=.6\textwidth]{network-layers.jpg}
+\begin{tikzpicture}[yscale=.6]
+\foreach \x in {0,8} \foreach \y/\l in {3/application,2/transport,1/network,0/link}
+  \draw (\x,\y) rectangle node{\strut\l} +(2.4,1);
+\draw[thick] (1.2,0) -- (1.2,-1) -- (9.2,-1) -- (9.2,0);
+\draw[fill=white] (4.4,-1) rectangle (6,-0.5);
+\draw[->,>=stealth'] (4.9,-0.2) -- (5.5,-0.2);
+\node[below] at (5.2,-1.1) {(travelling) packet};
+\draw[dashed,rounded corners=8pt,->,>=stealth',thick] (2.8,4.4) -- (2.8,0.5) -- (7.6,0.5) -- (7.6,4.4);
+\end{tikzpicture}
 \end{center}
-\todo{tikz}
 Let us see what happens
   when the user on the left wants to send a message to the user on the right.
 \begin{enumerate}
@@ -347,9 +360,42 @@ Such intermediate nodes are called \df{routers}.
 One may connect together several networks, to build an inter-network.
 (The biggest inter-network was baptized Internet.)
 \begin{center}
-\includegraphics[width=.9\textwidth]{internetwork.jpg}
+\begin{tikzpicture}[thick,scale=.95,
+  host/.style={draw,circle,minimum size=5mm,inner sep=0pt},
+  medium/.style={draw,rounded corners=6pt,minimum height=6mm,font=\small,fill=gray!15}]
+% A dot marks the place where a link meets a node; that is, a network interface.
+\newcommand\link[2]{\draw (#1) -- (#2); \fill (#1) circle (2pt);}
+\node[host] (a1) at (1.5,2) {};
+\node[medium] (af) at (3.7,2) {optic fibre};
+\node[host] (ab) at (6,2) {\scriptsize AB};
+\node[medium] (aw) at (1.5,0.6) {WLAN};
+\node[host] (a2) at (0.7,-0.8) {};
+\node[host] (a3) at (2.3,-0.8) {};
+\node[medium] (aw2) at (6,0.6) {WLAN};
+\node[host] (a4) at (6,-0.8) {};
+\node[medium] (bf) at (8.8,2) {optic fibre};
+\node[host] (b1) at (11.2,2) {};
+\node[medium] (be) at (11.2,0.6) {Ethernet};
+\node[host] (b2) at (10.1,-0.8) {};
+\node[host] (b3) at (11.2,-0.8) {};
+\node[host] (b4) at (12.3,-0.8) {};
+\link{a1.east}{af} \link{ab.west}{af} \link{a1.south}{aw}
+\link{a2.north}{aw} \link{a3.north}{aw}
+\link{ab.south}{aw2} \link{a4.north}{aw2}
+\link{ab.east}{bf} \link{b1.west}{bf} \link{b1.south}{be}
+\link{b2.north}{be} \link{b3.north}{be} \link{b4.north}{be}
+\draw[dashed,rounded corners=10pt] (0,-1.4) rectangle (6.98,2.75);
+\draw[dashed,rounded corners=10pt] (5.42,1.35) -- (5.42,3.05) -- (13,3.05) -- (13,-1.4) -- (7.4,-1.4) -- (7.4,1.35) -- cycle;
+\node[font=\scriptsize] at (6.2,2.5) {NAT};
+\node[above] at (2.5,2.75) {network A};
+\node[above] at (10,3.05) {network B};
+\begin{scope}[yshift=-2.3cm,font=\small]
+  \node[host] at (0.5,0) {}; \node[anchor=west] at (0.9,0) {host or router (aka node)};
+  \fill (5.6,0) circle (2pt); \node[anchor=west] at (5.8,0) {network interface (has address)};
+  \draw (11.5,0) -- (12.1,0); \node[anchor=west] at (12.2,0) {link};
+\end{scope}
+\end{tikzpicture}
 \end{center}
-\todo{tikz}
 In the picture we see that computers can have several network interfaces.
 Computers do not really have network addresses: their network interfaces do.
 A \df{network} is a domain of visibility for network addresses;

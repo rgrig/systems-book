@@ -1,0 +1,10 @@
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+/main.pdf
+/_minted/
+/_minted-main/

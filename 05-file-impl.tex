@@ -517,7 +517,7 @@ It only remembers whether it was unmounted properly,
 
 In the previous chapter, we also saw file systems that are distributed among many computers,
   such as GFS (Google File System) and HDFS (Hadoop File System).
-Now we look at how GFS works.
+Now we look at how GFS works, following \citet{gfs}.
 
 As seen in \autoref{fig:gfs},
   GFS is implemented by several Linux machines,
@@ -553,8 +553,10 @@ From now on, the client interacts directly with chunk-servers.
 \path[msg] (chunk) edge[bend left] node[left,sloped,anchor=south] {status} (master);
 \end{tikzpicture}
 \end{center}
-\caption{GFS Architecture
-\textcolor{darkgreen}{[TODO: Add a bit more info about what master does.]}
+\caption{GFS Architecture.
+  The master knows which files exist, which chunks they have, and where these chunks are.
+  It also tells chunkservers when to create, copy, or delete chunks.
+  The data itself never passes through the master.
 }\label{fig:gfs}
 \end{figure}
 % >>>
@@ -639,8 +641,34 @@ For example,
 An efficient data structure for such dictionaries that can be made persistent,
   is the B-tree,
   and GFS uses a modification thereof.
-\todo{Mention GC.}
-\todo{How data is moved, in a pipe.}
+
+What happens when a file is deleted?
+The master logs the operation, but otherwise it does almost nothing: it renames the file to a hidden name.
+Only if the file remains hidden for a few days is it really forgotten.
+(If you deleted it by mistake, then you have some time to change your mind.)
+But, the chunks are still on the chunkservers.
+From time to time, each chunkserver tells the master which chunks it has,
+  and the master answers with the list of those that do not belong to any file.
+These can be deleted.
+This is garbage collection, as in \cref{ch:01-dynamic-memory}, but with chunks instead of objects.
+Why not simply tell the chunkservers to delete the chunks?
+Because messages get lost and computers fail, and then some chunks would be left behind forever.
+Garbage collection finds them all, eventually, no matter what went wrong.
+
+Finally, let us see how data gets to the replicas.
+Suppose a client wants to write $S$~bytes to $R$~replicas, and that each computer can send $B$~bytes per second.
+If the client sends the data to each replica, then it needs time~$R\cdot S/B$.
+GFS does something better.
+The client sends the data only to the closest replica, which forwards it to another one, and so on, in a chain.
+Moreover, a replica does not wait to have all the data: it starts forwarding as soon as something arrives.
+So, all links of the chain work at the same time.
+If a byte needs time~$L$ to go from one computer to the next, then the total time is
+\[
+  \frac{S}{B} + R\cdot L
+\]
+For example, take $R=3$, $S=1$~MB, and $100$~Mb/s, as in 2003.
+Then, sending to each replica takes $240$~ms.
+The chain takes only a bit more than $80$~ms, because $L$ is much smaller than $1$~ms.
 
 
 \section{Exercises}
@@ -703,17 +731,10 @@ An efficient data structure for such dictionaries that can be made persistent,
 
 \section{Notes}
 
-\begin{itemize}
-\item[{[1]}]
-  Linux kernel 4.2.0,
-  \.{Documentation/filesystems/vfs.txt},
-  \.{fs/*},
-  and \.{fs/minix/*}
-\item[{[2]}]
-  Ghemawat et al., \emph{The Google File System}, 2003
-\item[{[3]}]
-  Linux kernel, \.{Documentation/filesystems/ext4/journal.rst}
-\end{itemize}
-
+The code excerpts are from the directories \.{fs/} and \.{fs/minix/} of Linux~4.2.
+The kernel's documentation has more about the virtual file system
+  (in \.{Documentation/filesystems/vfs.txt}, or \.{vfs.rst} in newer versions),
+  and about the journal of ext4 (in \.{Documentation/filesystems/ext4/journal.rst}).
+The section on GFS is based on the article by \citet{gfs}.
 
 % vim:spell:spelllang=en_gb:

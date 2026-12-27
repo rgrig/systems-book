@@ -332,7 +332,6 @@ You can find a FIFO scheduler simulator in the accompanying \.{FifoScheduler.jav
 
 
 \subsection{Round Robin Scheduler}
-\todo{Make it non-optional?}
 
 A round robin scheduler is similar to a FIFO scheduler.
 The main difference is that threads do not run to completion.
@@ -381,9 +380,10 @@ while (!running.isEmpty() || !active.isEmpty() || !input.isEmpty()) {
   ++time;
 }
 \end{ccode}
+Here, the text between angle brackets stands for code that we did not write yet.
 We simulate one step as follows:
-\todo{for litprog: say which chunk I define}
 \begin{ccode}
+// <Simulate one step> =
 // <Handle requests to create threads>
 // <Put threads back in the queue after they run one step>
 // <Schedule work for the next time step>
@@ -392,12 +392,14 @@ Let's start with the last part.
 To schedule work for the next time step,
   we simply move at most \.{n} threads from \.{active} to \.{running}:
 \begin{ccode}
+// <Schedule work for the next time step> =
 for (int i = 0; i < n && !active.isEmpty(); ++i)
   running.addLast(active.removeFirst());
 \end{ccode}
 After one time step, when we put threads back in the queue \.{active},
   we also check whether threads terminated.
 \begin{ccode}
+// <Put threads back in the queue after they run one step> =
 while (!running.isEmpty()) {
   Task t = running.removeFirst();
   if (--t.duration > 0) active.addLast(t);
@@ -406,6 +408,7 @@ while (!running.isEmpty()) {
 Finally, to handle requests to create threads,
   we move threads that start at the current time from \.{input} to \.{active}.
 \begin{ccode}
+// <Handle requests to create threads> =
 while (true) {
   Task t = input.peekFirst();
   if (t == null || t.startTime > time) break;
@@ -698,12 +701,8 @@ If threads work mostly on their own data, then you want as many cores as possibl
 
 \section{Notes}
 
-\begin{itemize}
-\item[{[1]}]
-  Linux kernel 4.2.0, \.{Documentation/scheduler/sched-design-CFS.txt}
-\item[{[2]}]
-  Linux kernel, \href{https://docs.kernel.org/scheduler/sched-eevdf.html}{\.{Documentation/scheduler/sched-eevdf.rst}}
-\end{itemize}
-
+The kernel's documentation describes both schedulers:
+  CFS in \.{Documentation/scheduler/sched-design-CFS.txt} (version~4.2), and
+  EEVDF in \href{https://docs.kernel.org/scheduler/sched-eevdf.html}{\.{Documentation/scheduler/sched-eevdf.rst}}.
 
 % vim:spell:spelllang=en_gb:

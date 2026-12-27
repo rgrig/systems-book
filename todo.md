@@ -59,21 +59,18 @@ what is simplified about permissions and `select`.
 Done on 2026-12-27: how an inode finds its blocks, and the maximum file size; the page
 cache (`reread.c`); journaling, with a proof and an exhaustive simulation (`crash.c`); the
 excerpts compared with Linux 7.4.
-- [ ] Old TODOs in the GFS section: what the master does, garbage collection, how data moves.
 - [ ] P3: how ext4 describes consecutive blocks (extents) is mentioned, not explained.
 
 ### 7 Network basics
 Done on 2026-12-27: new measurements for DBLP, next to those from 2017; when latency matters
 and when bandwidth does; how many links a reliable network needs; how the size of messages
 affects TCP (`throughput.c`).
-- [ ] Old TODOs: draw the three pictures in TikZ.
 
 ### 8 Network internals
 Done on 2026-12-27: relaxation terminates; how fast distributed routing converges, with a
 simulation (`routing.py`); stop-and-wait, with a proof and an experiment (`reliable.c`).
 - [ ] P1, measurement: how the window grows in real TCP (`ss -ti`), with an artificial delay
       (`tc netem` needs root).
-- [ ] Old TODOs: draw the IPv6 header in TikZ; start the link state part with examples.
 
 ### 9 Processes and threads
 Done on 2026-12-26: measurements of the race, `fork` versus threads, and mutexes; proofs
@@ -87,7 +84,6 @@ for the mutex, the worst race, and lock ordering; `while` around condition varia
 Done on 2026-12-27: proof of the utilisation criterion, with its assumptions; the timer
 interrupt; the cost of a context switch (`switch.c`); how fair Linux is (`share.c`); the
 effect of affinity (`affinity.c`); how CFS and EEVDF really work.
-- [ ] Old TODOs: whether round robin is optional, and which chunks of code are defined.
 
 ### 11 Web server
 - [ ] Wait for Radu's review.

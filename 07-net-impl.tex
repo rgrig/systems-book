@@ -140,9 +140,23 @@ The main task of IP is to deliver packages to their destination.
 IP packets have a payload, which is prefixed by a header.
 The format of the header is as follows:
 \begin{center}
-\includegraphics[width=.5\textwidth]{ipv6-header.jpg}
+\begin{tikzpicture}[xscale=.32,yscale=-.8]
+% one unit is one bit horizontally, and 32 bits vertically
+\newcommand\field[5]{\draw[thick] (#1,#2) rectangle node{#5} +(#3,#4);
+  \node[anchor=north west,font=\tiny,inner sep=2pt] at (#1,#2) {#3};}
+\field{0}{0}{4}{1}{ver.}
+\field{4}{0}{8}{1}{class}
+\field{12}{0}{20}{1}{flow label}
+\field{0}{1}{16}{1}{payload length}
+\field{16}{1}{8}{1}{next header}
+\field{24}{1}{8}{1}{hop limit}
+\draw[thick] (0,2) rectangle node{source address} +(32,1.5);
+\node[anchor=north west,font=\tiny,inner sep=2pt] at (0,2) {128};
+\draw[thick] (0,3.5) rectangle node{destination address} +(32,1.5);
+\node[anchor=north west,font=\tiny,inner sep=2pt] at (0,3.5) {128};
+\end{tikzpicture}
 \end{center}
-\todo{tikz}
+(The small numbers are sizes, in bits. The two addresses are not drawn to scale.)
 The real layout is, of course, one dimensional:
   we pack fields in a two dimensional drawing
     because it lets us easily see the whole headers,
@@ -575,7 +589,6 @@ To improve the rate of convergence,
   modern routing algorithms, like those of OSPF and IS-IS, are not distributed.
 Instead, each node periodically broadcasts what it sees around and,
   at the same time, each node stores structure of the whole network.
-\todo{start with some examples}
 A node~$x$ will periodically transmit, to all its neighbours,
   a packet that lists all its neighbours~$y$, and the cost $c(x,y)$ of reaching them:
 \[
@@ -585,6 +598,21 @@ A node~$x$ will periodically transmit, to all its neighbours,
 Here, $k$~is a counter that starts at~$0$
   and is incremented every time $x$~initiates such a broadcast.
 These packets need to be forwarded by other nodes.
+
+For example, consider again the nodes A, B, and~C from above, where the link A--C is slow.
+In the beginning, they broadcast the following packets:
+\begin{align*}
+  &{\rm A},\, 0,\, ({\rm B},1),\, ({\rm C},1000)
+  &&{\rm B},\, 0,\, ({\rm A},1),\, ({\rm C},1)
+  &&{\rm C},\, 0,\, ({\rm A},1000),\, ({\rm B},1)
+\end{align*}
+When the link B--C fails, B~and~C notice, and broadcast new packets:
+\begin{align*}
+  &{\rm B},\, 1,\, ({\rm A},1)
+  &&{\rm C},\, 1,\, ({\rm A},1000)
+\end{align*}
+As soon as A receives these, it can see that the only way to reach~C is by the slow link.
+There is no counting to infinity, because nobody relies on what others \emph{believe} about distances.
 
 Each node also maintains an image of the whole network.
 It does so by remembering, for each node~$x$, the last broadcast initiated by~$x$.
@@ -871,20 +899,12 @@ This is called \df{congestion control}, and without it the Internet would not wo
 
 \section{Notes}
 
-\begin{itemize}
-\item[{[1]}]
-  Tanenbaum, Wetherall,
-  \emph{Computer Networks}, Chapter~5,
-  2011
-\item[{[2]}]
-  \emph{RFC2460: IPv6}
-\item[{[3]}]
-  \emph{RFC4271: BGP}
-\item[{[4]}]
-  \emph{RFC2453: RIP}
-\item[{[5]}]
-  \emph{RFC9293: TCP}
-\end{itemize}
-
+For more on routing, see Chapter~5 of \citet{book-networks}.
+Protocols are described in documents called RFCs ({\bf r}equest {\bf f}or {\bf c}omments).
+The ones relevant for this chapter are those on
+  IPv6 \citep{rfc-ipv6},
+  BGP \citep{rfc-bgp},
+  RIP \citep{rfc-rip}, and
+  TCP \citep{rfc-tcp}.
 
 % vim:spell:spelllang=en_gb:

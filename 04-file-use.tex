@@ -526,14 +526,14 @@ Two examples of distributed file systems are
   and HDFS (Hadoop File System).
 The new version of GFS is called Colossus,
   but not much about it is public;
-  on top of Colossus, Google has a distributed database called Spanner~[4].
+  on top of Colossus, Google has a distributed database called Spanner~\citep{spanner}.
 Facebook, on the other hand,
-  built directly a distributed database, called Cassandra~[5],
+  built directly a distributed database, called Cassandra~\citep{cassandra},
     without basing it on a distributed file system.
 
 \smallskip
 
-Let us now look at the design of GFS~[3].
+Let us now look at the design of GFS~\citep{gfs}.
 Almost all files in GFS have at least $100$~MiB\null.
 The reason for this is easy to see:
   smaller files can easily be stored and processed by a single computer,
@@ -600,7 +600,7 @@ In 2003, when GFS was made public,
 These numbers are out of date, but I'm unsure if newer ones are available publicly.
 For example, HDFS, which is an open source file system similar to GFS,
   is on record with instances as big as $200$~PiB,
-  which is a thousand times bigger~[6].
+  which is a thousand times bigger~\citep{hdfs}.
 
 
 \section{Exercises}
@@ -688,29 +688,7 @@ For example, HDFS, which is an open source file system similar to GFS,
 
 \section{Notes}
 
-\begin{itemize}
-\item[{[1]}]
-  Linux Foundation,
-  \href%
-    {http://refspecs.linuxfoundation.org/FHS_3.0/fhs/index.html}%
-    {Filesystem Hierarchy Standard},
-  2015
-\item[{[2]}]
-  \href%
-    {http://pubs.opengroup.org/onlinepubs/9699919799/basedefs/V1_chap04.html}%
-    {General Concepts, POSIX},
-  2013
-\item[{[3]}]
-  Ghemawat et al., \emph{The Google File System}, 2003
-\item[{[4]}]
-  Corbett et al., \emph{Spanner: Google's Globally Distributed Database}, 2013
-\item[{[5]}]
-  Lakshman, Malik, \emph{Cassandra: a decentralized structured storage system},
-  2010
-\item[{[6]}]
-  \href{https://hortonworks.com/apache/hdfs/}%
-    {\emph{Apache Hadoop HDFS}}, 2017
-\end{itemize}
-
+The interface described in this chapter is standardised by \citet{posix}.
+If you wonder what directories such as \.{/etc} and \.{/usr} are for, see \citet{fhs}.
 
 % vim:spell:spelllang=en_gb:

@@ -31,7 +31,7 @@
 - [ ] Review the new parts of `09-schedulers.tex`: the theorem on utilisation, *Context
       Switches*, *What Linux Really Does*, and the affinity table. The theorem replaces your
       argument that lets D go to infinity, which showed only one direction; the original is
-      at commit `e3848b9`. I cited McNaughton's paper from memory.
+      at commit `e3848b9`.
 - [ ] Review the new parts of `05-file-impl.tex`: *Where Is the Data?*, *What Changed Since
       Linux 4.2?*, *Memory in Front of the Disk*, and *Surviving Crashes*. Check that you are
       happy to say "some disks have lied about flushing" without a reference.
@@ -45,3 +45,8 @@
       commit, from November 2017; please correct the year if it is wrong. Say where the new one was made, if you want to.
 - [ ] Review the newer parts of `02-virtual-memory.tex`: *Real page tables*, the TLB
       measurement, *Files in Memory*, and *Where Do Free Frames Come From?*.
+- [ ] Look at the four figures that replaced your photos (three in `06-net-use.tex`, one in
+      `07-net-impl.tex`). The photos are still in the repository, but the book does not use
+      them; delete them if you like the new figures.
+- [ ] `09-schedulers.tex` had a TODO asking whether the section on round robin should be
+      non-optional. Nothing marks it as optional now, so I removed the TODO.

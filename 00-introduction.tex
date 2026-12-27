@@ -279,7 +279,6 @@ Java was designed to look like C while avoiding some complications.
 Conversely, C looks like Java, but has some extra complications.
 Two important differences are memory management and undefined behaviour.
 Let us discuss them in turn.
-\todo{Add some details.}
 
 \smallskip
 
@@ -306,10 +305,22 @@ In practice, this almost never happens.
 More common behaviours are
   (1)~segmentation fault (that is, the program crashes), or
   (2)~the program continues but gives weird results.
+Even worse, sometimes the program seems to work.
+For example, consider this:
+\begin{ccode}
+  int * x = malloc(3 * sizeof(int));
+  x[3] = 42;
+  printf("%d\n", x[3]);
+\end{ccode}
+We asked for space for $3$~integers, but \.{x[3]} is the fourth.
+On my computer, this program happily prints~$42$.
+Such mistakes can hide for years.
 If you want to catch such problems,
   you should use a tool called \.{valgrind}.
 There are also a few other tools that achieve similar results,
   so you may want to google a bit to figure out which suits your needs best.
+For example, if you compile the program from above with `\.{gcc -fsanitize=address}',
+  then it stops at line~2 and tells you what is wrong.
 However, neither \.{valgrind} nor other tools are a panacea:
   there are multiple possible sources of undefined behaviour,
   and it is difficult to detect them all.
